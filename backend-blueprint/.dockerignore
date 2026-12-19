@@ -1,0 +1,12 @@
+node_modules
+.pnpm-store
+.next
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+_legacy_vite
+media
+*.log
+README.md

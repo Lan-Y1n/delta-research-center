@@ -1,0 +1,26 @@
+{
+	# Internal-only HTTP gateway behind Cloudflare Tunnel (no public 80/443 TLS needed here)
+	auto_https off
+	admin off
+}
+
+:8080 {
+	encode zstd gzip
+
+	# Match Payload CMS 5MB upload ceiling early at the reverse proxy boundary
+	request_body {
+		max_size 6MB
+	}
+
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	reverse_proxy app:3000 {
+		header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
+		header_up X-Real-IP {http.request.header.CF-Connecting-IP}
+	}
+}

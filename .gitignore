@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+.next/
+out/
+build/
+media/
+
+# Encrypted Admin Vault & Local Secrets (NEVER committed)
+server/data/
+.env
+.env.local
+.env.*.local
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log
+tsconfig.tsbuildinfo
+
+# Archived prototype
+_legacy_vite/node_modules/
+_legacy_vite/dist/

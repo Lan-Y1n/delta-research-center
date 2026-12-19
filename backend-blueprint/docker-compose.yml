@@ -1,0 +1,107 @@
+# ==============================================================================
+# Delta Research Center — Debian (32c / 8GB RAM) Production Stack
+# Security Architecture:
+#   - ZERO host port bindings (`ports:` intentionally omitted on all services).
+#   - `delta_db_net` is strictly internal (`internal: true`, no internet egress).
+#   - `cloudflared` dials outbound to Cloudflare Edge and routes ingress to `http://caddy:8080`.
+#   - Total container RAM ceiling = 5.5 GB, leaving 2.5 GB for Debian OS & page cache.
+# ==============================================================================
+
+services:
+  postgres:
+    image: groonga/pgroonga:latest-debian-17
+    container_name: delta-postgres
+    restart: unless-stopped
+    shm_size: 512mb
+    mem_limit: 2g
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-delta_core}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-delta_research}
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=512MB"
+      - "-c"
+      - "effective_cache_size=1536MB"
+      - "-c"
+      - "work_mem=8MB"
+      - "-c"
+      - "maintenance_work_mem=128MB"
+      - "-c"
+      - "max_connections=100"
+      - "-c"
+      - "max_worker_processes=8"
+      - "-c"
+      - "max_parallel_workers=4"
+    volumes:
+      - delta_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-pgroonga.sql:/docker-entrypoint-initdb.d/01-init-pgroonga.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-delta_core} -d $${POSTGRES_DB:-delta_research}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - delta_db_net
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: delta-app
+    restart: unless-stopped
+    mem_limit: 3g
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL}
+      PAYLOAD_SECRET: ${PAYLOAD_SECRET:?PAYLOAD_SECRET is required}
+      DATABASE_URI: ${DATABASE_URI:?DATABASE_URI is required}
+      DELTA_INIT_ADMIN_EMAIL: ${DELTA_INIT_ADMIN_EMAIL:-}
+      DELTA_INIT_ADMIN_PASSWORD: ${DELTA_INIT_ADMIN_PASSWORD:-}
+    volumes:
+      - delta_media:/app/media
+    networks:
+      - delta_db_net
+      - delta_edge_net
+
+  caddy:
+    image: caddy:2.9-alpine
+    container_name: delta-caddy
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on:
+      - app
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - delta_caddy_data:/data
+    networks:
+      - delta_edge_net
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: delta-cloudflared
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on:
+      - caddy
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required}
+    networks:
+      - delta_edge_net
+
+networks:
+  delta_db_net:
+    driver: bridge
+    internal: true
+  delta_edge_net:
+    driver: bridge
+
+volumes:
+  delta_pgdata:
+  delta_media:
+  delta_caddy_data:

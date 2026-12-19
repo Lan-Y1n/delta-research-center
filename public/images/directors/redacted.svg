@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1600" viewBox="0 0 900 1600" role="img" aria-label="数据删除">
+  <title>数据删除</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1B2C3E"/>
+      <stop offset="1" stop-color="#0E1A28"/>
+    </linearGradient>
+    <linearGradient id="fig" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3A4D61"/>
+      <stop offset="1" stop-color="#26374A"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="1600" fill="url(#bg)"/>
+  <!-- Neutral silhouette: a plain circle and a plain rounded mound. No face, gender, age or clothing cues. -->
+  <circle cx="450" cy="640" r="175" fill="url(#fig)"/>
+  <path d="M130 1600 V1270 C130 1040 280 900 450 900 C620 900 770 1040 770 1270 V1600 Z" fill="url(#fig)"/>
+  <rect x="40" y="40" width="820" height="1520" fill="none" stroke="#4A6076" stroke-width="2" stroke-dasharray="14 10"/>
+</svg>

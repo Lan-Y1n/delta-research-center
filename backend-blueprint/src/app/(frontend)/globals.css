@@ -1,0 +1,114 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================================
+ * DELTA RESEARCH CENTER (德尔塔研究中心) — Design System Tokens
+ * Primary Accent: International Klein Blue (#002FA7)
+ * High-contrast Light & Dark Themes + Optimized Liquid Glass Materials
+ * ============================================================================ */
+
+:root {
+  --drc-bg: 245 247 252;
+  --drc-elevated: 255 255 255;
+  --drc-glass: 255 255 255;
+  --drc-fg: 10 15 28;
+  --drc-muted: 82 95 122;
+  --drc-border: 0 47 167;
+
+  --glass-alpha: 0.68;
+  --glass-border-alpha: 0.16;
+  --glass-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.75);
+  --glass-shadow: 0 16px 40px -12px rgba(0, 28, 102, 0.12);
+}
+
+.dark {
+  --drc-bg: 4 7 17;
+  --drc-elevated: 9 15 32;
+  --drc-glass: 10 18 38;
+  --drc-fg: 238 243 255;
+  --drc-muted: 142 160 194;
+  --drc-border: 59 110 255;
+
+  --glass-alpha: 0.56;
+  --glass-border-alpha: 0.22;
+  --glass-highlight: inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+  --glass-shadow: 0 20px 48px -12px rgba(0, 6, 24, 0.68);
+}
+
+@layer base {
+  html {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-optical-sizing: auto;
+  }
+
+  body {
+    @apply bg-surface-bg text-surface-fg transition-colors duration-200;
+  }
+}
+
+/* Liquid Glass Material — GPU-friendly blur radius, scaled down on mobile to prevent frame drops */
+@layer components {
+  .liquid-glass {
+    background-color: rgb(var(--drc-glass) / var(--glass-alpha));
+    backdrop-filter: blur(18px) saturate(165%);
+    -webkit-backdrop-filter: blur(18px) saturate(165%);
+    border: 1px solid rgb(var(--drc-border) / var(--glass-border-alpha));
+    box-shadow: var(--glass-highlight), var(--glass-shadow);
+    transition: border-color 180ms cubic-bezier(0.23, 1, 0.32, 1),
+      box-shadow 180ms cubic-bezier(0.23, 1, 0.32, 1),
+      transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .liquid-glass-interactive:hover {
+      border-color: rgba(59, 110, 255, 0.62);
+      box-shadow: var(--glass-highlight), 0 0 26px -4px rgba(0, 47, 167, 0.58);
+    }
+  }
+
+  .liquid-glass-interactive:active {
+    transform: scale(0.985);
+  }
+
+  /* Mobile GPU optimization: clamp Gaussian blur cost on narrow touch viewports */
+  @media (max-width: 768px) {
+    .liquid-glass {
+      --glass-alpha: 0.82;
+      backdrop-filter: blur(8px) saturate(135%);
+      -webkit-backdrop-filter: blur(8px) saturate(135%);
+    }
+  }
+
+  /* Tech-style grey grid with Klein Blue border for image placeholders */
+  .tech-grid-placeholder {
+    background-color: rgb(var(--drc-elevated) / 0.9);
+    background-image: linear-gradient(to right, rgba(0, 47, 167, 0.14) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0, 47, 167, 0.14) 1px, transparent 1px);
+    background-size: 20px 20px;
+    border: 1px solid rgba(0, 47, 167, 0.48);
+  }
+}
+
+/* Apple HIG Accessibility: respect reduced transparency & reduced motion */
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass {
+    background-color: rgb(var(--drc-elevated));
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
+}
