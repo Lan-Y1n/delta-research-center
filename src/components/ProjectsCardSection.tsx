@@ -1,71 +1,130 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useMemo, useRef } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { ProjectStatus } from '@/data'
 import { useSiteData } from '@/context/SiteDataContext'
-import { RevealBlock, SplitHeading } from './FrontierPrimitives'
+import { RevealBlock } from './FrontierPrimitives'
 import { ArrowUpRightIcon } from './Icons'
+import { ProjectExplorerSearch } from './ProjectExplorerSearch'
 
-/**
- * 首页第二屏：科研项目卡片式展示（12 栏主次分明 Bento 版）
- * - 首行：`span 7` 旗舰视觉锚点主卡（高明度影像 + 大号衬线/无衬线标题 + 克莱因徽章） + `span 5` 次级重点卡
- * - 次行：4 张 `span 3` 领域支撑卡（默认降暗收敛，悬停时提亮聚光），零孤行、零平铺均质化
- */
-export function ProjectsCardSection({
-  standalone = false,
-}: {
-  standalone?: boolean
-} = {}) {
+function FeaturedProjects() {
+  const { data, getInstituteBySlug } = useSiteData()
+  const projects = [...data.projects]
+    .sort((a, b) => Number(b.featured) - Number(a.featured))
+    .slice(0, 3)
+
+  return (
+    <section aria-labelledby="screen-projects" className="tl-wrap home-section">
+      <div className="home-heading">
+        <h2 id="screen-projects" tabIndex={-1}>在研课题</h2>
+        <Link to="/projects" className="tl-link">
+          全部项目（{data.projects.length}）<ArrowUpRightIcon />
+        </Link>
+      </div>
+      <div className="project-preview">
+        {projects.map((project) => {
+          const institute = getInstituteBySlug(project.instituteSlug)
+          const name = project.isPlaceholder ? project.name.replace(/^课题占位\s*\d+\s*·\s*/, '') : project.name
+          return (
+            <Link key={project.id} to={`/project/${project.id}`} className="group min-w-0">
+              <div className="project-preview__cover">
+                {institute?.image && <img src={institute.image} alt="" loading="lazy" />}
+              </div>
+              <div className="mt-4 flex items-center gap-2 text-[13px] text-[#a4b3cc]">
+                {institute?.name}
+                <span className="h-1 w-1 rounded-full bg-[#638dff]" />
+                {project.status}
+              </div>
+              <h3 className="mt-1.5 flex items-baseline justify-between gap-2 text-lg font-medium text-white">
+                {name}
+                <ArrowUpRightIcon className="h-4 w-4 shrink-0 text-[#85a9ff] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+              </h3>
+            </Link>
+          )
+        })}
+      </div>
+      {!projects.length && <p className="text-white/60">暂无在研课题</p>}
+    </section>
+  )
+}
+
+export function ProjectsCardSection({ standalone = false }: { standalone?: boolean } = {}) {
+  return standalone ? <ProjectDirectory /> : <FeaturedProjects />
+}
+
+interface ProjectFilters {
+  query: string
+  activeFilter: string
+  statusFilter: 'all' | ProjectStatus
+}
+
+const emptyFilters: ProjectFilters = { query: '', activeFilter: 'all', statusFilter: 'all' }
+
+function ProjectDirectory() {
   const { data, getInstituteBySlug, getLeaderBySlug } = useSiteData()
-  const [activeFilter, setActiveFilter] = useState<string>('all')
-  const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all')
+  const location = useLocation()
+  const navigate = useNavigate()
+  const filters: ProjectFilters = location.state?.projectFilters ?? emptyFilters
+  const { query, activeFilter, statusFilter } = filters
+  // 返回详情前的检索结果，每次输入都复用当前历史记录。
+  const updateFilters = (patch: Partial<ProjectFilters>) => {
+    navigate(location, {
+      replace: true,
+      state: { ...location.state, projectFilters: { ...filters, ...patch } },
+    })
+  }
+  const allInstitutesRef = useRef<HTMLButtonElement>(null)
 
   const availableStatuses = useMemo(
     () => Array.from(new Set(data.projects.map((p) => p.status))),
     [data.projects]
   )
 
-  const filteredProjects = useMemo(() => {
+  // 检索列表、详情与卡片共享同一组结果。
+  const keyword = query.trim().toLowerCase()
+  const projectsAcrossInstitutes = useMemo(() => {
+    if (!keyword && statusFilter === 'all') return data.projects
     return data.projects.filter((p) => {
-      const matchesInstitute = activeFilter === 'all' || p.instituteSlug === activeFilter
-      const matchesStatus = !standalone || statusFilter === 'all' || p.status === statusFilter
-      return matchesInstitute && matchesStatus
+      if (statusFilter !== 'all' && p.status !== statusFilter) return false
+      return !keyword || [p.name, p.nameEn, p.id].some((field) => field.toLowerCase().includes(keyword))
     })
-  }, [data.projects, activeFilter, standalone, statusFilter])
+  }, [data.projects, statusFilter, keyword])
+
+  const filteredProjects = useMemo(
+    () =>
+      activeFilter === 'all'
+        ? projectsAcrossInstitutes
+        : projectsAcrossInstitutes.filter((p) => p.instituteSlug === activeFilter),
+    [activeFilter, projectsAcrossInstitutes]
+  )
+
+  const filterLabel = [
+    activeFilter === 'all' ? '' : getInstituteBySlug(activeFilter)?.name ?? activeFilter,
+    statusFilter === 'all' ? '' : statusFilter,
+  ].filter(Boolean).join(' · ')
+
+  const resetFilters = () => updateFilters(emptyFilters)
 
   return (
-    <section
-      id={standalone ? undefined : 'screen-projects'}
-      aria-label={standalone ? '科研项目筛选与矩阵展示' : '第二屏：科研项目卡片式展示'}
-      className={standalone ? 'pt-14 pb-16 sm:pt-16' : 'tl-section'}
-    >
-      <div className="tl-wrap">
-        {/* Dual-Font Section Header */}
-        {!standalone && (
-          <div className="tl-head">
-            <div>
-              <div className="tl-eyebrow mb-4">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#3B6EFF]" />
-                <span>RESEARCH MATRIX · 02</span>
-              </div>
-              <SplitHeading text="在研课题矩阵" className="tl-h2 text-white" />
-              <p className="tl-serif-sub mt-2">Breakthrough Research Portfolio</p>
-            </div>
-            <p className="tl-lede">
-              以主次分明的画幅权重呈现六大领域核心课题。首卡承载旗舰课题重心，全部占位条目均支持后台实时编辑。
-            </p>
-          </div>
-        )}
-
+    <section aria-label="科研项目筛选与矩阵展示" className="pb-16">
+      <ProjectExplorerSearch
+        query={query}
+        onQueryChange={(query) => updateFilters({ query })}
+        filteredProjects={filteredProjects}
+        filterLabel={filterLabel}
+        onReset={resetFilters}
+      />
+      <div className="tl-wrap pt-14 sm:pt-16">
         {/* Quiet Filter Pills */}
         <div className="tl-filters" role="tablist" aria-label="按院所筛选科研课题">
           <button
+            ref={allInstitutesRef}
             type="button"
             role="tab"
             aria-selected={activeFilter === 'all'}
-            onClick={() => setActiveFilter('all')}
+            onClick={() => updateFilters({ activeFilter: 'all' })}
             className={`tl-filter ${activeFilter === 'all' ? 'is-active' : ''}`}
           >
-            全部领域 ({data.projects.length})
+            全部领域 ({projectsAcrossInstitutes.length})
           </button>
           {data.institutes.map((inst) => (
             <button
@@ -73,7 +132,7 @@ export function ProjectsCardSection({
               type="button"
               role="tab"
               aria-selected={activeFilter === inst.slug}
-              onClick={() => setActiveFilter(inst.slug)}
+              onClick={() => updateFilters({ activeFilter: inst.slug })}
               className={`tl-filter ${activeFilter === inst.slug ? 'is-active' : ''}`}
             >
               {inst.name}
@@ -81,48 +140,63 @@ export function ProjectsCardSection({
           ))}
         </div>
 
-        {standalone && (
-          <div
-            className="mb-10 -mt-5 flex flex-wrap items-center gap-2"
-            role="tablist"
-            aria-label="按课题状态筛选"
+        <div
+          className="mb-10 -mt-5 flex flex-wrap items-center gap-2"
+          role="tablist"
+          aria-label="按课题状态筛选"
+        >
+          <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
+            STATUS
+          </span>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={statusFilter === 'all'}
+            onClick={() => updateFilters({ statusFilter: 'all' })}
+            className={`tl-filter ${statusFilter === 'all' ? 'is-active' : ''}`}
           >
-            <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-              STATUS
-            </span>
+            全部状态
+          </button>
+          {availableStatuses.map((status) => (
             <button
+              key={status}
               type="button"
               role="tab"
-              aria-selected={statusFilter === 'all'}
-              onClick={() => setStatusFilter('all')}
-              className={`tl-filter ${statusFilter === 'all' ? 'is-active' : ''}`}
+              aria-selected={statusFilter === status}
+              onClick={() => updateFilters({ statusFilter: status })}
+              className={`tl-filter ${statusFilter === status ? 'is-active' : ''}`}
             >
-              全部状态
+              {status}
             </button>
-            {availableStatuses.map((status) => (
-              <button
-                key={status}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === status}
-                onClick={() => setStatusFilter(status)}
-                className={`tl-filter ${statusFilter === status ? 'is-active' : ''}`}
-              >
-                {status}
-              </button>
-            ))}
+          ))}
+        </div>
+
+        {(keyword || filterLabel) && (
+          <div className="-mt-5 mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/65">
+            {keyword && <span className="min-w-0 [overflow-wrap:anywhere]">搜索「{query.trim()}」</span>}
+            <span>{filteredProjects.length ? `匹配 ${filteredProjects.length} 项` : '暂无匹配课题'}</span>
+            <button
+              type="button"
+              onClick={() => {
+                resetFilters()
+                allInstitutesRef.current?.focus({ preventScroll: true })
+              }}
+              className="shrink-0 py-1 text-[#85A9FF] hover:text-white"
+            >
+              重置筛选
+            </button>
           </div>
         )}
 
         {/* 12-Column Asymmetric Focal Bento Grid: Row 1 (7 + 5), Row 2 (3 + 3 + 3 + 3) */}
-        {filteredProjects.length > 0 ? (
+        {filteredProjects.length > 0 && (
           <div className="tl-pcards">
             {filteredProjects.map((project, idx) => {
               const inst = getInstituteBySlug(project.instituteSlug)
               const lead = getLeaderBySlug(project.leadSlug)
               const isAll =
                 activeFilter === 'all' &&
-                (!standalone || statusFilter === 'all') &&
+                statusFilter === 'all' &&
                 filteredProjects.length >= 5
               const isHero = isAll && idx === 0
               const isSecondary = isAll && idx === 1
@@ -235,28 +309,6 @@ export function ProjectsCardSection({
               </RevealBlock>
             )
           })}
-          </div>
-        ) : (
-          <div className="rounded-3xl bg-[#0D111C] p-10 text-center ring-1 ring-white/[0.07]">
-            <p className="font-mono text-[11px] tracking-[0.16em] text-white/35">
-              NO MATCHING PROJECTS
-            </p>
-            <p className="mt-2 font-serif text-xl font-bold text-white">
-              当前筛选条件下暂无匹配课题
-            </p>
-            <p className="mt-2 text-sm text-white/50">
-              可重置院所与状态筛选，查看全部公开在研课题矩阵。
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveFilter('all')
-                setStatusFilter('all')
-              }}
-              className="tl-btn tl-btn--sm tl-btn--primary mt-6"
-            >
-              重置筛选
-            </button>
           </div>
         )}
       </div>

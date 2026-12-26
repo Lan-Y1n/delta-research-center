@@ -134,7 +134,7 @@ export function InstitutesPage() {
           </button>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {filteredInstitutes.map((inst, idx) => {
             const leader = getLeaderByInstituteSlug(inst.slug)
             const instProjects = getProjectsByInstituteSlug(inst.slug)
@@ -196,11 +196,11 @@ export function InstitutesPage() {
                               className="h-12 w-10 shrink-0 rounded-xl object-cover ring-1 ring-white/15"
                             />
                             <div className="min-w-0">
-                              <div className="inline-flex items-center gap-1.5 font-serif text-base font-bold text-white">
-                                {leader.isEncrypted && <LockIcon className="h-3.5 w-3.5 text-[#85A9FF]" />}
-                                <span className="truncate">{leader.name}</span>
+                              <div className="flex items-center gap-1.5 font-serif text-base font-bold text-white">
+                                {leader.isEncrypted && <LockIcon className="h-3.5 w-3.5 shrink-0 text-[#85A9FF]" />}
+                                <span className="[overflow-wrap:anywhere]">{leader.name}</span>
                               </div>
-                              <div className="truncate text-xs text-white/45">{leader.title}</div>
+                              <div className="text-xs text-white/45 [overflow-wrap:anywhere]">{leader.title}</div>
                             </div>
                           </div>
 

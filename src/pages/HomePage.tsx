@@ -1,10 +1,9 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useSiteData } from '@/context/SiteDataContext'
 import { HeroSection } from '@/components/HeroSection'
-import { TelemetryRibbon } from '@/components/FrontierPrimitives'
+import { ArrowUpRightIcon, InstituteGlyph } from '@/components/Icons'
 import { ProjectsCardSection } from '@/components/ProjectsCardSection'
 import { PlaceholderShowcaseStage } from '@/components/PlaceholderShowcaseStage'
-import { CenterIntroSections } from '@/components/CenterIntroSections'
 
 export function HomePage({
   onScrollToSection,
@@ -15,24 +14,35 @@ export function HomePage({
   const navigate = useNavigate()
 
   return (
-    <div>
-      {/* 第一屏：16:9 横向首屏 + 右侧六位负责人照片轮播（点击照片直达对应研究院所） */}
+    <div className="home">
       <HeroSection
         onSelectInstitute={(slug) => navigate(`/institute/${slug}`)}
         onScrollToSection={onScrollToSection}
       />
-
-      {/* 克莱因蓝无缝滚动遥测缎带 */}
-      <TelemetryRibbon items={data.meta.ribbonItems} />
-
-      {/* 第二屏：科研项目卡片式布局 */}
       <ProjectsCardSection />
 
-      {/* 第三屏：模块化科研项目占位符展台（易于修改） */}
+      {/* 保留原来的深链接，首屏按钮直接定位到院所标题。 */}
+      <section id="screen-center-intro" className="tl-wrap home-section" aria-labelledby="institute-overview">
+        <div className="home-heading">
+          <h2 id="institute-overview" tabIndex={-1}>六大院所概览</h2>
+          <Link to="/institutes" className="tl-link">
+            院所与负责人 <ArrowUpRightIcon />
+          </Link>
+        </div>
+        <ul className="institute-index">
+          {data.institutes.map((inst) => (
+            <li key={inst.id}>
+              <Link to={`/institute/${inst.slug}`}>
+                <InstituteGlyph icon={inst.icon} className="institute-index__icon" />
+                <span className="institute-index__name">{inst.name}</span>
+                <span className="institute-index__topic">{inst.tagline || inst.description}</span>
+                <ArrowUpRightIcon className="institute-index__arrow" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
       <PlaceholderShowcaseStage />
-
-      {/* 第三屏及后续：研究中心全方位介绍 + 底部合作引导 */}
-      <CenterIntroSections />
     </div>
   )
 }

@@ -330,8 +330,25 @@ function ManifestoLine({
  */
 export function PinnedManifestoStatement({ text }: { text: string }) {
   const trackRef = useRef<HTMLElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const shouldReduceMotion = Boolean(useReducedMotion())
+  const [fitsViewport, setFitsViewport] = useState(true)
   const lines = text.trim().split(/\s+/).filter(Boolean)
+
+  // 横屏、缩放或字体载入后内容可能高于可用视口，此时按文档顺序阅读。
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
+    const measure = () => setFitsViewport(panel.offsetHeight <= window.innerHeight)
+    const observer = new ResizeObserver(measure)
+    observer.observe(panel)
+    window.addEventListener('resize', measure)
+    measure()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [shouldReduceMotion])
 
   const { scrollYProgress } = useScroll({
     target: trackRef,
@@ -402,12 +419,13 @@ export function PinnedManifestoStatement({ text }: { text: string }) {
     <section
       ref={trackRef}
       aria-label="德尔塔科研宪章宣言"
-      style={{ minHeight: `${runwayVh}vh` }}
+      style={fitsViewport ? { minHeight: `${runwayVh}vh` } : undefined}
       className="relative"
     >
       <div
+        ref={panelRef}
         data-manifesto-sticky
-        className="sticky top-0 flex h-screen flex-col justify-center overflow-hidden pt-[calc(var(--nav-h)+24px)] pb-10"
+        className={`${fitsViewport ? 'sticky top-0' : 'relative'} flex min-h-[100svh] flex-col justify-center overflow-hidden pt-[calc(var(--nav-h)+24px)] pb-10`}
       >
         <motion.div
           aria-hidden="true"
@@ -425,7 +443,7 @@ export function PinnedManifestoStatement({ text }: { text: string }) {
               data-manifesto-counter
               className="font-mono text-[11px] tabular-nums text-[#85A9FF]/80"
             >
-              {String(revealedCount).padStart(2, '0')} / {String(lines.length).padStart(2, '0')}
+              {String(fitsViewport ? revealedCount : lines.length).padStart(2, '0')} / {String(lines.length).padStart(2, '0')}
             </span>
           </div>
 
@@ -437,7 +455,7 @@ export function PinnedManifestoStatement({ text }: { text: string }) {
                 index={idx}
                 total={lines.length}
                 progress={smoothProgress}
-                reducedMotion={false}
+                reducedMotion={!fitsViewport}
               />
             ))}
           </div>
@@ -445,12 +463,12 @@ export function PinnedManifestoStatement({ text }: { text: string }) {
           <div className="mt-9 sm:mt-11">
             <div className="h-[2px] w-full max-w-md overflow-hidden rounded-full bg-white/[0.08]">
               <motion.div
-                style={{ scaleX: smoothProgress, transformOrigin: 'left center' }}
+                style={{ scaleX: fitsViewport ? smoothProgress : 1, transformOrigin: 'left center' }}
                 className="h-full w-full bg-[#3B6EFF]"
               />
             </div>
             <p className="mt-3 font-mono text-[10.5px] tracking-[0.14em] text-white/40">
-              {revealedCount < lines.length
+              {fitsViewport && revealedCount < lines.length
                 ? '向下滚动 · 宪章逐行显现'
                 : '宪章显现完毕 · 继续向下进入全域架构 ↓'}
             </p>
@@ -547,44 +565,31 @@ export function SmoothFaqItem({
     const summary = el.querySelector('summary')
     if (!summary) return
 
+    const startH = el.offsetHeight
+    // 收起动画结束前原生 open 仍为 true，连续点击应反转用户上一次的目标状态。
+    const next = !open
+    animRef.current?.cancel()
+    animRef.current = null
+    setOpen(next)
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const next = !el.open
       el.open = next
-      setOpen(next)
+      el.style.overflow = ''
       return
     }
 
-    animRef.current?.cancel()
-    const startH = el.offsetHeight
-
-    if (el.open) {
-      const endH = summary.offsetHeight
-      el.style.overflow = 'hidden'
-      const anim = el.animate(
-        [{ height: `${startH}px` }, { height: `${endH}px` }],
-        { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-      )
-      animRef.current = anim
-      anim.onfinish = () => {
-        el.open = false
-        setOpen(false)
-        el.style.height = ''
-        el.style.overflow = ''
-      }
-    } else {
-      el.open = true
-      setOpen(true)
-      const endH = el.offsetHeight
-      el.style.overflow = 'hidden'
-      const anim = el.animate(
-        [{ height: `${startH}px` }, { height: `${endH}px` }],
-        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-      )
-      animRef.current = anim
-      anim.onfinish = () => {
-        el.style.height = ''
-        el.style.overflow = ''
-      }
+    el.open = true
+    const endH = next ? el.offsetHeight : summary.offsetHeight
+    el.style.overflow = 'hidden'
+    const anim = el.animate(
+      [{ height: `${startH}px` }, { height: `${endH}px` }],
+      { duration: next ? 320 : 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    )
+    animRef.current = anim
+    anim.onfinish = () => {
+      if (animRef.current !== anim) return
+      el.open = next
+      el.style.overflow = ''
+      animRef.current = null
     }
   }
 

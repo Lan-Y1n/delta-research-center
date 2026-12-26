@@ -1,245 +1,197 @@
-import { useEffect, useState, type CSSProperties } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useInView, useReducedMotion } from 'framer-motion'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useSiteData } from '@/context/SiteDataContext'
-import { RevealBlock, SplitHeading } from './FrontierPrimitives'
+import type { ShowcaseStep } from '@/data'
 import { ArrowUpRightIcon } from './Icons'
 
-/**
- * 首页第三屏：模块化科研项目占位展台（强视觉重心版）
- * - 视觉重心：右侧中央实心克莱因蓝核心节点 + 超大号 ArchivoExpanded 阶段核心指标读数 (`clamp(48px,5.6vw,78px)`)
- * - 非重心退让：未选中的左侧阶段标签压低至 36% 不透明度并隐藏次要描述，底部横向槽位轨退为低对比归档索引
- */
-export function PlaceholderShowcaseStage({
-  standalone = false,
-}: {
-  standalone?: boolean
-} = {}) {
+const STEP_DURATION = 10_000
+
+/** 仅对吞吐量做演示采样，不改动原始数据和其他指标。 */
+function StageMetric({ step, badge = '', running }: { step: ShowcaseStep; badge: string; running: boolean }) {
+  const { metricLabel, metricValue } = step
+  const match = metricLabel.includes('吞吐') && metricValue.match(/^(\d+(?:\.\d{1,3})?)\s*(TB\/s)$/i)
+  const base = match ? Number(match[1]) : 0
+  const unit = match ? match[2] : ''
+  const precision = match ? match[1].split('.')[1]?.length || 1 : 1
+  const [sample, setSample] = useState(metricValue)
+
+  useEffect(() => {
+    setSample(metricValue)
+    if (!running || !base) return
+    const scale = 10 ** precision
+    const radius = Math.max(1, Math.round(base * scale * 0.04))
+    let offset = 0
+    const timer = window.setInterval(() => {
+      // 从上次读数之外的离散值中取样，避免连续两次显示相同数字。
+      const next = Math.floor(Math.random() * 2 * radius) - radius
+      offset = next >= offset ? next + 1 : next
+      setSample(`${(base + offset / scale).toFixed(precision)} ${unit}`)
+    }, 1600)
+    return () => window.clearInterval(timer)
+  }, [running, base, precision, unit, metricValue])
+
+  return (
+    <div className="showcase-metric">
+      <span>
+        {metricLabel}
+        {badge && ` · ${badge}`}
+        {base > 0 && !badge.includes('模拟') && ' · 模拟'}
+      </span>
+      <strong>{sample}</strong>
+    </div>
+  )
+}
+
+export function PlaceholderShowcaseStage({ standalone = false }: { standalone?: boolean }) {
   const { data, getInstituteBySlug } = useSiteData()
+  const [params, setParams] = useSearchParams()
   const slots = data.showcasePlaceholders
-  const [slotIndex, setSlotIndex] = useState(0)
-  const [stepIndex, setStepIndex] = useState(0)
-  const [paused, setPaused] = useState(false)
-
-  const currentSlot = slots[slotIndex] ?? slots[0]
-  const currentStep = currentSlot?.steps[stepIndex] ?? currentSlot?.steps[0]
-  const slotInstitute = currentSlot ? getInstituteBySlug(currentSlot.instituteSlug) : undefined
+  const [previewSlot, setPreviewSlot] = useState('')
+  const [previewStep, setPreviewStep] = useState('')
+  const selectedSlot = standalone ? params.get('slot') : previewSlot
+  const selectedStep = standalone ? params.get('step') : previewStep
+  const slot = slots.find((item) => item.id === selectedSlot) ?? slots[0]
+  const step = slot?.steps?.find((item) => item.stepNumber === selectedStep) ?? slot?.steps?.[0]
+  const stepIndex = step ? slot.steps.indexOf(step) : -1
+  const institute = slot && getInstituteBySlug(slot.instituteSlug)
+  const panel = useRef<HTMLDivElement>(null)
+  const inView = useInView(panel, { amount: 0.15 })
+  const reducedMotion = useReducedMotion()
+  const [paused, setPaused] = useState(standalone || !!reducedMotion)
+  const [visible, setVisible] = useState(!document.hidden)
+  const running = inView && visible
 
   useEffect(() => {
-    setStepIndex(0)
-  }, [slotIndex])
+    const update = () => setVisible(!document.hidden)
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
+
+  const select = useCallback((slotId: string, stepNumber: string) => {
+    if (standalone) {
+      setParams({ slot: slotId, step: stepNumber }, { replace: true })
+    } else {
+      setPreviewSlot(slotId)
+      setPreviewStep(stepNumber)
+    }
+  }, [standalone, setParams])
 
   useEffect(() => {
-    if (!currentSlot || paused) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const id = window.setInterval(() => {
-      setStepIndex((s) => (s + 1) % 4)
-    }, 3800)
-    return () => window.clearInterval(id)
-  }, [currentSlot, paused])
+    if (!running || paused || !step || slot.steps.length < 2) return
+    const timer = window.setTimeout(() => {
+      const next = slot.steps[(stepIndex + 1) % slot.steps.length]
+      select(slot.id, next.stepNumber)
+    }, STEP_DURATION)
+    return () => window.clearTimeout(timer)
+  }, [running, paused, slot, stepIndex, step, select])
 
-  if (!currentSlot || !currentStep) return null
+  if (!slot || !step) {
+    return standalone ? <p className="tl-wrap py-16 text-white/70">暂无展示课题</p> : null
+  }
 
+  const detailParams = new URLSearchParams({ slot: slot.id, step: step.stepNumber })
   return (
     <section
       id={standalone ? undefined : 'screen-placeholder-showcase'}
-      aria-label={standalone ? '模块化科研项目四阶段推演展台' : '第三屏：模块化科研项目占位展示'}
-      className={standalone ? 'bg-[#0D111C] py-14 sm:py-20' : 'tl-section tl-section--moss'}
+      aria-label={standalone ? '课题阶段与观测记录' : '重点课题展位'}
+      className={standalone ? 'tl-wrap showcase-detail' : 'tl-wrap home-section'}
     >
-      <div className="tl-wrap">
-        {/* Dual-Font Header */}
-        {!standalone && (
-          <div className="tl-head">
-            <div>
-              <div className="tl-eyebrow mb-4">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#3B6EFF]" />
-                <span>MODULAR SHOWCASE · 03</span>
-              </div>
-              <SplitHeading text="重点课题展位" className="tl-h2 text-white" />
-              <p className="tl-serif-sub mt-2">Editable Experimental Stage</p>
-            </div>
-            <p className="tl-lede">
-              专为后续个人代表作、核心论文或开源工程预留的模块化展台，可随时通过数据源或加密后台一键替换。
-            </p>
-          </div>
-        )}
-
-        {/* Slot Switcher */}
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap gap-2">
-            {slots.map((slot, idx) => (
+      {!standalone && (
+        <div className="home-heading">
+          <h2>重点课题展位</h2>
+          <Link to={`/showcase?${detailParams}`} className="tl-link" onFocus={() => setPaused(true)}>
+            查看完整展位 <ArrowUpRightIcon />
+          </Link>
+        </div>
+      )}
+      <div ref={panel} className="showcase">
+        <div className="showcase-toolbar">
+          <div role="group" aria-label="切换课题" className="showcase-slots">
+            {slots.map((item) => (
               <button
-                key={slot.id}
+                key={item.id}
                 type="button"
-                onClick={() => setSlotIndex(idx)}
-                className={`tl-filter ${idx === slotIndex ? 'is-active' : ''}`}
+                aria-pressed={slot.id === item.id}
+                onClick={() => {
+                  setPaused(true)
+                  if (item.id !== slot.id) select(item.id, item.steps?.[0]?.stepNumber ?? '')
+                }}
               >
-                0{idx + 1} · {slot.title.replace(/^【.*?】/, '')}
+                {item.title}
               </button>
             ))}
           </div>
-
-          {slotInstitute && (
-            <Link to={`/institute/${slotInstitute.slug}`} className="tl-link">
-              <span>归属：{slotInstitute.name}</span>
-              <ArrowUpRightIcon className="h-3.5 w-3.5" />
-            </Link>
+          {slot.steps.length > 1 && (
+            <button type="button" className="showcase-play" onClick={() => setPaused(!paused)}>
+              <span aria-hidden="true">{paused ? '▶' : 'Ⅱ'}</span>
+              {paused ? '自动播放' : '暂停轮播'}
+            </button>
           )}
         </div>
-
-        {/* Interactive Pipeline Stage */}
-        <RevealBlock panel>
-          <div
-            onMouseEnter={() => setPaused(true)}
-            onMouseLeave={() => setPaused(false)}
-            className="tl-cboard"
-          >
-            {/* Left: Strongly Differentiated Active vs Receded Step Tabs */}
-            <div className="tl-cboard__tabs" role="tablist" aria-label="课题四阶段推演">
-              {currentSlot.steps.map((st, idx) => {
-                const active = idx === stepIndex
-                return (
-                  <button
-                    key={st.stepNumber}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setStepIndex(idx)}
-                    className={`tl-cboard__tab ${active ? 'is-active' : ''}`}
-                  >
-                    <span
-                      className={`font-expanded text-sm font-bold ${
-                        active ? 'text-[#85A9FF]' : 'text-white/50'
-                      }`}
-                    >
-                      {st.stepNumber}
-                    </span>
-                    <div>
-                      <h3
-                        className={`tracking-[-0.02em] ${
-                          active
-                            ? 'font-serif text-xl font-bold text-white'
-                            : 'font-sans text-base font-normal text-white/80'
-                        }`}
-                      >
-                        {st.title}
-                      </h3>
-                      {active && (
-                        <p className="mt-2 text-[13.5px] leading-relaxed text-white/60">
-                          {st.summary}
-                        </p>
-                      )}
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-
-            {/* Right: Focal Flow Stage + Monumental Metric Readout */}
-            <div className="tl-cboard__stage" data-step={String(stepIndex)}>
-              <div>
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] pb-5">
-                  <div>
-                    <div className="font-mono text-[10px] tracking-[0.18em] text-white/30">
-                      {currentSlot.slotCode}
-                    </div>
-                    <h3 className="mt-1.5 font-serif text-2xl font-bold tracking-tight text-white sm:text-[28px]">
-                      {currentSlot.title}
-                    </h3>
-                  </div>
-                  <span className="rounded-full bg-[#002FA7]/45 px-3 py-1 font-mono text-[10px] tracking-[0.14em] text-[#B8CEFF]">
-                    {currentStep.statusBadge}
-                  </span>
-                </div>
-
-                {/* 3-Node Animated Flow Pipe */}
-                <div className="tl-cboard__flow mt-7">
-                  <div className="tl-cboard__node">{currentSlot.sourceNode}</div>
-
-                  <div className="tl-cboard__pipe" aria-hidden="true">
-                    <span className="pkt-dot" style={{ '--d': '0s' } as CSSProperties} />
-                    <span className="pkt-dot" style={{ '--d': '0.62s' } as CSSProperties} />
-                    <span className="pkt-dot" style={{ '--d': '1.24s' } as CSSProperties} />
-                  </div>
-
-                  <div className="tl-cboard__node is-klein">{currentSlot.chamberNode}</div>
-
-                  <div className="tl-cboard__pipe tl-cboard__pipe--gated" aria-hidden="true">
-                    <span className="pkt-dot" style={{ '--d': '0.3s' } as CSSProperties} />
-                    <span className="containment-gate" />
-                  </div>
-
-                  <div className="tl-cboard__node">{currentSlot.vaultNode}</div>
-                </div>
-              </div>
-
-              {/* Monumental ArchivoExpanded Metric Anchor + Quiet Details */}
-              <div className="rounded-2xl bg-[#06080E]/[0.68] p-6 sm:p-7">
-                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.06] pb-5">
-                  <div>
-                    <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/35">
-                      {currentStep.metricLabel}
-                    </div>
-                    <div className="mt-2 font-expanded text-[clamp(42px,5.2vw,74px)] font-bold leading-none tracking-[-0.04em] text-white">
-                      {currentStep.metricValue}
-                    </div>
-                  </div>
-                  <div className="font-serif text-base italic text-[#85A9FF]/70">
-                    Stage {currentStep.stepNumber} of 04
-                  </div>
-                </div>
-
-                <ul className="mt-4 space-y-2 text-[13.5px] text-white/55">
-                  {currentStep.details.map((line, i) => (
-                    <li key={i} className="flex items-start gap-2.5">
-                      <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#3B6EFF]" />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+        {standalone && (
+          <div className="showcase-intro">
+            <p>{slot.summary}</p>
+            {institute && (
+              <Link to={`/institute/${institute.slug}`} className="tl-link">
+                {institute.name} <ArrowUpRightIcon />
+              </Link>
+            )}
           </div>
-        </RevealBlock>
-
-        {/* Quiet Supporting Horizontal Rail */}
-        <div className="mt-12">
-          <div className="mb-3.5 flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/30">
-              ARCHIVE SLOTS · 预留拓展槽位索引
-            </span>
-            <span className="font-mono text-[10.5px] text-white/30">SCROLL →</span>
+        )}
+        <div className="showcase-board">
+          <div className="showcase-steps" role="group" aria-label="研究阶段">
+            {slot.steps.map((item) => (
+              <button
+                key={item.stepNumber}
+                type="button"
+                aria-pressed={step === item}
+                onClick={() => {
+                  setPaused(true)
+                  select(slot.id, item.stepNumber)
+                }}
+              >
+                <span>{item.stepNumber}</span>
+                {item.title}
+              </button>
+            ))}
           </div>
-
-          <div className="bs-rail">
-            {data.projects.map((prj, i) => {
-              const inst = getInstituteBySlug(prj.instituteSlug)
-              return (
-                <Link key={prj.id} to={`/project/${prj.id}`} className="bs-rail__card">
-                  <div>
-                    <div className="flex items-center justify-between font-mono text-[10px] text-white/35">
-                      <span>0{i + 1}</span>
-                      <span>{inst?.name}</span>
-                    </div>
-                    <h4 className="mt-2.5 font-display text-base font-medium tracking-[-0.018em] text-white">
-                      {prj.name}
-                    </h4>
-                    <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-white/45">
-                      {prj.abstract}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between border-t border-white/[0.05] pt-2.5 text-[11px] text-white/40">
-                    <span className="font-mono">{prj.status}</span>
-                    <span className="inline-flex items-center gap-1 text-[#85A9FF]">
-                      <span>打开</span>
-                      <ArrowUpRightIcon className="h-3 w-3" />
-                    </span>
-                  </div>
-                </Link>
-              )
-            })}
+          <div className="showcase-reading">
+            <svg className="showcase-wave" viewBox="0 0 520 230" preserveAspectRatio="none" aria-hidden="true">
+              {Array.from({ length: 26 }, (_, i) => (
+                <path key={i} d={`M -10 ${215 + i * 2} Q 115 ${135 + i * 5} 255 ${169 + i * 2} T 435 ${104 - i * 2} T 540 ${85 + i * 4}`} />
+              ))}
+            </svg>
+            <div key={slot.id + step.stepNumber} className="showcase-frame">
+              <StageMetric step={step} badge={slot.badge} running={running && !reducedMotion} />
+              {standalone && (
+                <>
+                  <p>{step.summary}</p>
+                  <ul>
+                    {step.details.map((line, i) => <li key={i}>{line}</li>)}
+                  </ul>
+                </>
+              )}
+            </div>
           </div>
         </div>
+        {standalone && (
+          <>
+            <div className="tl-cboard__flow" aria-label="课题流程">
+              <div className="tl-cboard__node">{slot.sourceNode}</div>
+              <div className="tl-cboard__pipe" aria-hidden="true"><span className="pkt-dot" /></div>
+              <div className="tl-cboard__node is-klein">{slot.chamberNode}</div>
+              <div className="tl-cboard__pipe" aria-hidden="true"><span className="pkt-dot" /></div>
+              <div className="tl-cboard__node">{slot.vaultNode}</div>
+            </div>
+            {(slot.visualPlaceholderLabel || slot.visualHint) && (
+              <details className="mt-5 text-sm text-white/65">
+                <summary className="cursor-pointer">{slot.visualPlaceholderLabel || '展位说明'}</summary>
+                <p className="mt-2">{slot.visualHint}</p>
+              </details>
+            )}
+          </>
+        )}
       </div>
     </section>
   )

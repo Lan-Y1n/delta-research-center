@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useSiteData } from '@/context/SiteDataContext'
 import { DeltaLogo } from './Icons'
@@ -15,6 +15,7 @@ export function Navbar() {
   const [domainMenuOpen, setDomainMenuOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 16)
@@ -26,12 +27,16 @@ export function Navbar() {
   useEffect(() => {
     setDomainMenuOpen(false)
     setMobileOpen(false)
-  }, [location.pathname])
+  }, [location.pathname, location.hash])
 
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (dropdownRef.current && !dropdownRef.current.contains(target)) {
         setDomainMenuOpen(false)
+      }
+      if (headerRef.current && !headerRef.current.contains(target)) {
+        setMobileOpen(false)
       }
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -48,22 +53,66 @@ export function Navbar() {
     }
   }, [])
 
-  const isHomeActive = location.pathname === '/'
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 921px)')
+    const onChange = (ev: MediaQueryListEvent) => {
+      if (ev.matches) setMobileOpen(false)
+      else setDomainMenuOpen(false)
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  const normalizedPath =
+    location.pathname.length > 1
+      ? location.pathname.replace(/\/+$/, '')
+      : location.pathname
+
+  const isHomeActive = normalizedPath === '/'
   const isDomainActive =
-    location.pathname === '/institutes' ||
-    location.pathname.startsWith('/institute') ||
-    location.pathname.startsWith('/leader')
+    normalizedPath === '/institutes' ||
+    normalizedPath.startsWith('/institute/') ||
+    normalizedPath.startsWith('/leader/')
   const isProjectsActive =
-    location.pathname === '/projects' || location.pathname.startsWith('/project')
-  const isShowcaseActive = location.pathname === '/showcase'
-  const isAboutActive = location.pathname === '/about'
-  const isCooperationActive = location.pathname === '/cooperation'
+    normalizedPath === '/projects' || normalizedPath.startsWith('/project/')
+  const isShowcaseActive = normalizedPath === '/showcase'
+  const isAboutActive = normalizedPath === '/about'
+  const isCooperationActive = normalizedPath === '/cooperation'
+
+  const handleNavClick = (
+    e: ReactMouseEvent<HTMLAnchorElement>,
+    targetPath: string
+  ) => {
+    setDomainMenuOpen(false)
+    setMobileOpen(false)
+
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return
+    }
+
+    const normalizedTarget =
+      targetPath.length > 1 ? targetPath.replace(/\/+$/, '') : targetPath
+
+    if (normalizedPath === normalizedTarget && !location.search && !location.hash) {
+      e.preventDefault()
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })
+    }
+  }
 
   return (
-    <header className={`tl-nav ${scrolled || mobileOpen ? 'is-scrolled' : ''}`}>
+    <header
+      ref={headerRef}
+      className={`tl-nav ${scrolled || mobileOpen ? 'is-scrolled' : ''}`}
+      onBlur={(e) => {
+        if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) {
+          setMobileOpen(false)
+        }
+      }}
+    >
       <div className="tl-wrap tl-wrap--wide tl-nav__inner">
         {/* Left Brand */}
-        <Link to="/" className="tl-nav__brand">
+        <Link to="/" onClick={(e) => handleNavClick(e, '/')} className="tl-nav__brand">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#002FA7] text-white">
             <DeltaLogo className="h-4 w-4" />
           </span>
@@ -75,6 +124,7 @@ export function Navbar() {
           <Link
             to="/"
             aria-current={isHomeActive ? 'page' : undefined}
+            onClick={(e) => handleNavClick(e, '/')}
             className={`tl-nav__pill ${isHomeActive ? 'is-active' : ''}`}
           >
             首页
@@ -95,8 +145,8 @@ export function Navbar() {
             <Link
               to="/institutes"
               aria-expanded={domainMenuOpen}
-              aria-current={location.pathname === '/institutes' ? 'page' : undefined}
-              onClick={() => setDomainMenuOpen(false)}
+              aria-current={normalizedPath === '/institutes' ? 'page' : undefined}
+              onClick={(e) => handleNavClick(e, '/institutes')}
               className={`tl-nav__pill inline-flex items-center gap-1.5 ${
                 isDomainActive || domainMenuOpen ? 'is-active' : ''
               }`}
@@ -118,20 +168,29 @@ export function Navbar() {
                   style={{ transformOrigin: 'top center' }}
                   className="rounded-2xl border border-white/[0.08] bg-[#101420]/95 p-2 shadow-2xl backdrop-blur-xl"
                 >
-                  {data.institutes.map((inst, idx) => (
-                    <Link
-                      key={inst.id}
-                      to={`/institute/${inst.slug}`}
-                      onClick={() => setDomainMenuOpen(false)}
-                      className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13.5px] text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white"
-                    >
-                      <span className="inline-flex items-center gap-3">
-                        <span className="font-mono text-[11px] text-white/40">0{idx + 1}</span>
-                        <span className="font-medium text-[#F2F4F8]">{inst.name}</span>
-                      </span>
-                      <span className="text-xs text-white/35">→</span>
-                    </Link>
-                  ))}
+                  {data.institutes.map((inst, idx) => {
+                    const instPath = `/institute/${inst.slug}`
+                    const isInstActive = normalizedPath === instPath
+                    return (
+                      <Link
+                        key={inst.id}
+                        to={instPath}
+                        aria-current={isInstActive ? 'page' : undefined}
+                        onClick={(e) => handleNavClick(e, instPath)}
+                        className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13.5px] transition-colors ${
+                          isInstActive
+                            ? 'bg-white/[0.08] text-white'
+                            : 'text-white/75 hover:bg-white/[0.06] hover:text-white'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-3">
+                          <span className="font-mono text-[11px] text-white/40">0{idx + 1}</span>
+                          <span className="font-medium text-[#F2F4F8]">{inst.name}</span>
+                        </span>
+                        <span className="text-xs text-white/35">→</span>
+                      </Link>
+                    )
+                  })}
                 </div>
               </div>
             )}
@@ -140,6 +199,7 @@ export function Navbar() {
           <Link
             to="/projects"
             aria-current={isProjectsActive ? 'page' : undefined}
+            onClick={(e) => handleNavClick(e, '/projects')}
             className={`tl-nav__pill ${isProjectsActive ? 'is-active' : ''}`}
           >
             科研项目
@@ -148,6 +208,7 @@ export function Navbar() {
           <Link
             to="/showcase"
             aria-current={isShowcaseActive ? 'page' : undefined}
+            onClick={(e) => handleNavClick(e, '/showcase')}
             className={`tl-nav__pill ${isShowcaseActive ? 'is-active' : ''}`}
           >
             课题展位
@@ -156,6 +217,7 @@ export function Navbar() {
           <Link
             to="/about"
             aria-current={isAboutActive ? 'page' : undefined}
+            onClick={(e) => handleNavClick(e, '/about')}
             className={`tl-nav__pill ${isAboutActive ? 'is-active' : ''}`}
           >
             中心介绍
@@ -167,6 +229,7 @@ export function Navbar() {
           <Link
             to="/cooperation"
             aria-current={isCooperationActive ? 'page' : undefined}
+            onClick={(e) => handleNavClick(e, '/cooperation')}
             className="tl-btn tl-btn--sm tl-btn--primary"
           >
             合作与联络
@@ -194,7 +257,7 @@ export function Navbar() {
             <Link
               to="/"
               aria-current={isHomeActive ? 'page' : undefined}
-              onClick={() => setMobileOpen(false)}
+              onClick={(e) => handleNavClick(e, '/')}
               className={`rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                 isHomeActive
                   ? 'bg-white/[0.08] text-white'
@@ -205,8 +268,8 @@ export function Navbar() {
             </Link>
             <Link
               to="/institutes"
-              aria-current={location.pathname === '/institutes' ? 'page' : undefined}
-              onClick={() => setMobileOpen(false)}
+              aria-current={normalizedPath === '/institutes' ? 'page' : undefined}
+              onClick={(e) => handleNavClick(e, '/institutes')}
               className={`rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                 isDomainActive
                   ? 'bg-white/[0.08] text-white'
@@ -218,7 +281,7 @@ export function Navbar() {
             <Link
               to="/projects"
               aria-current={isProjectsActive ? 'page' : undefined}
-              onClick={() => setMobileOpen(false)}
+              onClick={(e) => handleNavClick(e, '/projects')}
               className={`rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                 isProjectsActive
                   ? 'bg-white/[0.08] text-white'
@@ -230,7 +293,7 @@ export function Navbar() {
             <Link
               to="/showcase"
               aria-current={isShowcaseActive ? 'page' : undefined}
-              onClick={() => setMobileOpen(false)}
+              onClick={(e) => handleNavClick(e, '/showcase')}
               className={`rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                 isShowcaseActive
                   ? 'bg-white/[0.08] text-white'
@@ -242,7 +305,7 @@ export function Navbar() {
             <Link
               to="/about"
               aria-current={isAboutActive ? 'page' : undefined}
-              onClick={() => setMobileOpen(false)}
+              onClick={(e) => handleNavClick(e, '/about')}
               className={`rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                 isAboutActive
                   ? 'bg-white/[0.08] text-white'
@@ -254,7 +317,7 @@ export function Navbar() {
             <Link
               to="/cooperation"
               aria-current={isCooperationActive ? 'page' : undefined}
-              onClick={() => setMobileOpen(false)}
+              onClick={(e) => handleNavClick(e, '/cooperation')}
               className={`rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                 isCooperationActive
                   ? 'bg-white/[0.08] text-white'
@@ -270,17 +333,26 @@ export function Navbar() {
               06 DIVISIONS
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {data.institutes.map((inst, idx) => (
-                <Link
-                  key={inst.id}
-                  to={`/institute/${inst.slug}`}
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-xs text-white/85 hover:bg-white/[0.08]"
-                >
-                  <span className="mr-2 font-mono text-[10px] text-white/40">0{idx + 1}</span>
-                  {inst.name}
-                </Link>
-              ))}
+              {data.institutes.map((inst, idx) => {
+                const instPath = `/institute/${inst.slug}`
+                const isInstActive = normalizedPath === instPath
+                return (
+                  <Link
+                    key={inst.id}
+                    to={instPath}
+                    aria-current={isInstActive ? 'page' : undefined}
+                    onClick={(e) => handleNavClick(e, instPath)}
+                    className={`rounded-xl px-3.5 py-2.5 text-xs ${
+                      isInstActive
+                        ? 'bg-white/[0.12] font-medium text-white'
+                        : 'bg-white/[0.04] text-white/85 hover:bg-white/[0.08]'
+                    }`}
+                  >
+                    <span className="mr-2 font-mono text-[10px] text-white/40">0{idx + 1}</span>
+                    {inst.name}
+                  </Link>
+                )
+              })}
             </div>
           </div>
         </nav>

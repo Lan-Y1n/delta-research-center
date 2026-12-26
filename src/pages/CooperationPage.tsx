@@ -54,7 +54,7 @@ export function CooperationPage() {
       </section>
 
       <div className="tl-wrap pt-16 sm:pt-20">
-        <div className="grid gap-12 lg:grid-cols-12 lg:items-start">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-start">
           {/* Left Sticky Focal Contact Card */}
           <aside className="lg:sticky lg:top-[calc(var(--nav-h)+36px)] lg:col-span-5">
             <div className="rounded-3xl bg-[#0D111C] p-7 ring-1 ring-white/[0.07] sm:p-8">
@@ -160,7 +160,7 @@ export function CooperationPage() {
                           <div className="truncate font-display text-base font-semibold text-white">
                             {channel.label.split('·')[0].trim()}
                           </div>
-                          <div className="mt-0.5 truncate font-mono text-[11px] text-white/40 group-hover:text-[#85A9FF]">
+                          <div className="mt-0.5 font-mono text-[11px] text-white/40 [overflow-wrap:anywhere] group-hover:text-[#85A9FF]">
                             {channel.handle}
                           </div>
                         </div>

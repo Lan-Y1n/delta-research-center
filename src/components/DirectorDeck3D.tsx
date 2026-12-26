@@ -86,14 +86,19 @@ export function DirectorDeck3D({
 
       const rect = stage.getBoundingClientRect()
       const visible = rect.bottom > 0 && rect.top < window.innerHeight
+      if (!visible) {
+        st.idleRate = 0
+        rafId = requestAnimationFrame(paint)
+        return
+      }
       const scrollRatio = clamp01(-rect.top / Math.max(1, window.innerHeight * 0.75))
       const fold = reducedMotion ? 0 : smooth(0.06, 0.78, scrollRatio)
       const parallel = smooth(0.02, 0.65, fold)
       const gather = smooth(0.55, 1, fold)
 
-      const idling =
-        !reducedMotion && !st.paused && !st.hasFlipped && visible && !st.dragging
-      const desiredRate = idling ? (st.hovered ? 0.015 : 0.13) * (1 - fold * 0.85) : 0
+      const idling = !reducedMotion && !st.paused && !st.hasFlipped && !st.dragging &&
+        !st.hovered && !stage.contains(document.activeElement)
+      const desiredRate = 0.13 * (1 - fold * 0.85)
       st.idleRate = idling ? mix(st.idleRate, desiredRate, 1 - Math.exp(-elapsed / 260)) : 0
       if (idling) {
         st.idlePhase = (st.idlePhase + (st.idleRate * elapsed) / 1000) % count
@@ -112,7 +117,10 @@ export function DirectorDeck3D({
       setActiveIndex((prev) => (prev === frontIdx ? prev : frontIdx))
 
       const angleStep = 360 / count
-      const orbitX = Math.min(226, Math.max(145, stageW * 0.335))
+      // 双栏小屏给左侧文字留出安全边距，单栏仍显示相邻两张卡。
+      const orbitX = Math.min(226, Math.max(108, Math.min(stageW * 0.335, stageW / 2 - 90)))
+      // 小屏的前排卡片放大后接近屏宽，限制交接时的横向偏移，侧卡仍沿原轨道展开。
+      const frontOrbitX = Math.min(orbitX, Math.max(0, stageW - 264))
       const orbitZ = Math.min(270, Math.max(195, stageW * 0.44))
 
       cardRefs.current.forEach((cardEl, idx) => {
@@ -130,7 +138,7 @@ export function DirectorDeck3D({
         // Smooth focal proximity: 1.0 when dead-center front, drops sharply for neighbors
         const focal = Math.pow(depth, 3.2)
 
-        const xOrbit = sin * orbitX
+        const xOrbit = sin * mix(frontOrbitX, orbitX, smooth(0.5, 1, Math.abs(rel)))
         const zOrbit = (cos - 1) * orbitZ + (isFront ? 32 : 0)
         const yOrbit = (1 - depth) * 24 - focal * 4
         const rotYOrbit = sin * -21
@@ -160,10 +168,9 @@ export function DirectorDeck3D({
 
         cardEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, ${tz.toFixed(2)}px) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) scale(${sc.toFixed(3)})`
         cardEl.style.opacity = opacity.toFixed(3)
-        cardEl.style.filter =
-          blurPx > 0.08
-            ? `brightness(${bright.toFixed(2)}) saturate(${sat.toFixed(2)}) blur(${blurPx.toFixed(2)}px)`
-            : `brightness(${bright.toFixed(2)}) saturate(${sat.toFixed(2)})`
+        cardEl.style.filter = isFront
+          ? 'none'
+          : `brightness(${bright.toFixed(2)}) saturate(${sat.toFixed(2)}) blur(${blurPx.toFixed(2)}px)`
         cardEl.style.zIndex = String(zIndex)
         cardEl.style.pointerEvents = depth < 0.25 ? 'none' : 'auto'
         cardEl.classList.toggle('is-front', isFront)

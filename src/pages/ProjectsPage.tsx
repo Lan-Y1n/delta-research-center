@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom'
 import { useSiteData } from '@/context/SiteDataContext'
 import { WaveLaneCanvas } from '@/components/WaveLaneCanvas'
 import { ProjectsCardSection } from '@/components/ProjectsCardSection'
-import { RevealBlock, SplitHeading } from '@/components/FrontierPrimitives'
+import { SplitHeading } from '@/components/FrontierPrimitives'
 import { ArrowUpRightIcon } from '@/components/Icons'
 
 export function ProjectsPage() {
-  const { data, getInstituteBySlug, getLeaderBySlug } = useSiteData()
+  const { data } = useSiteData()
 
   const stats = useMemo(() => {
     const total = data.projects.length
@@ -18,7 +18,7 @@ export function ProjectsPage() {
           )
         : 0
     const archived = data.projects.filter((p) => p.status === '已归档').length
-    const active = total - archived
+    const active = data.projects.filter((p) => p.status === '研发中' || p.status === '验证中').length
     return { total, avgProgress, active, archived }
   }, [data.projects])
 
@@ -96,112 +96,9 @@ export function ProjectsPage() {
 
       <ProjectsCardSection standalone />
 
-      {/* Structured Project Ledger */}
-      <section aria-label="课题进度与遥测索引" className="tl-wrap pt-6">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.06] pb-5">
-          <div>
-            <div className="tl-eyebrow">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#3B6EFF]" />
-              <span>TELEMETRY LEDGER · 课题台账</span>
-            </div>
-            <h2 className="mt-2 font-serif text-2xl font-bold text-white sm:text-3xl">
-              课题进度与遥测索引
-            </h2>
-          </div>
-          <span className="font-mono text-[11px] text-white/35">
-            TOTAL {data.projects.length} RECORDS
-          </span>
-        </div>
-
-        <div className="divide-y divide-white/[0.06] border-b border-white/[0.06]">
-          {data.projects.map((project, idx) => {
-            const inst = getInstituteBySlug(project.instituteSlug)
-            const lead = getLeaderBySlug(project.leadSlug)
-            const latestLog = project.telemetryLog[project.telemetryLog.length - 1]
-
-            return (
-              <RevealBlock key={project.id} index={idx % 3}>
-                <div className="grid gap-5 py-6 lg:grid-cols-12 lg:items-center">
-                  <div className="lg:col-span-5">
-                    <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] tracking-[0.14em] text-white/40">
-                      <span>{project.id}</span>
-                      {project.isPlaceholder && (
-                        <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10px] text-white/55">
-                          占位可改
-                        </span>
-                      )}
-                    </div>
-                    <Link
-                      to={`/project/${project.id}`}
-                      className="mt-1.5 block font-serif text-xl font-bold text-white transition-colors hover:text-[#85A9FF]"
-                    >
-                      {project.name}
-                    </Link>
-                    <p className="mt-0.5 font-serif text-xs italic text-white/40">
-                      {project.nameEn}
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5 text-xs text-white/55 lg:col-span-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {inst && (
-                        <Link
-                          to={`/institute/${inst.slug}`}
-                          className="text-[#85A9FF] hover:text-white"
-                        >
-                          {inst.name}
-                        </Link>
-                      )}
-                      <span className="text-white/25">·</span>
-                      {lead && (
-                        <Link
-                          to={`/leader/${lead.slug}`}
-                          className="text-white/65 hover:text-white"
-                        >
-                          {lead.name}
-                        </Link>
-                      )}
-                    </div>
-                    {latestLog && (
-                      <p className="truncate font-mono text-[11px] text-white/35">{latestLog}</p>
-                    )}
-                  </div>
-
-                  <div className="lg:col-span-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-mono text-[#85A9FF]">{project.status}</span>
-                      <span className="font-expanded font-bold text-white">
-                        {project.progress}%
-                      </span>
-                    </div>
-                    <div className="mt-2 h-[2px] w-full overflow-hidden rounded-full bg-white/[0.08]">
-                      <div
-                        style={{ width: `${Math.max(4, project.progress)}%` }}
-                        className="h-full bg-[#3B6EFF]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex lg:col-span-2 lg:justify-end">
-                    <Link
-                      to={`/project/${project.id}`}
-                      className="tl-btn tl-btn--sm tl-btn--ghost"
-                    >
-                      <span>查看详情</span>
-                      <ArrowUpRightIcon className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-                </div>
-              </RevealBlock>
-            )
-          })}
-        </div>
-
-        {/* Bottom Cross-Navigation */}
-        <section
-          aria-label="跨板块索引"
-          className="mt-16 flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-[#0D111C] p-7 ring-1 ring-white/[0.07] sm:p-9"
-        >
+      {/* Bottom Cross-Navigation */}
+      <section aria-label="跨板块索引" className="tl-wrap pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-[#0D111C] p-7 ring-1 ring-white/[0.07] sm:p-9">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/35">
               NEXT SECTOR · 延展预览
@@ -219,7 +116,7 @@ export function ProjectsPage() {
               <span>合作与联络</span>
             </Link>
           </div>
-        </section>
+        </div>
       </section>
     </div>
   )

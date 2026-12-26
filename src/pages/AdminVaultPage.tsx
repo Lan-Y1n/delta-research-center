@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   defaultSiteContent,
@@ -8,7 +8,8 @@ import {
   type SocialPlatformId,
 } from '@/data'
 import { useSiteData } from '@/context/SiteDataContext'
-import { DeltaLogo, LockIcon } from '@/components/Icons'
+import { VaultEntrance } from '@/components/VaultEntrance'
+import { LockIcon } from '@/components/Icons'
 
 type VaultTab = 'meta' | 'institutes' | 'personnel' | 'projects' | 'showcase' | 'contact_security'
 
@@ -45,6 +46,8 @@ export function AdminVaultPage() {
   const [expiresAt, setExpiresAt] = useState<number | null>(null)
 
   // Login state
+  const [loginReady, setLoginReady] = useState(false)
+  const passphraseRef = useRef<HTMLInputElement>(null)
   const [passphrase, setPassphrase] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loginLoading, setLoginLoading] = useState(false)
@@ -66,6 +69,10 @@ export function AdminVaultPage() {
     setStatusToast({ tone, msg })
     window.setTimeout(() => setStatusToast(null), 3200)
   }
+
+  useEffect(() => {
+    if (loginReady && !authenticated) passphraseRef.current?.focus({ preventScroll: true })
+  }, [loginReady, authenticated])
 
   // Check existing server session on mount
   useEffect(() => {
@@ -114,6 +121,7 @@ export function AdminVaultPage() {
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault()
+    if (!loginReady || loginLoading) return
     setLoginError('')
     setLoginLoading(true)
 
@@ -151,6 +159,7 @@ export function AdminVaultPage() {
       headers: { 'X-Delta-CSRF': csrfToken },
     }).catch(() => null)
     if (!res?.ok && res?.status !== 401) setLoginError('服务未确认退出，请恢复连接后再次退出。')
+    setLoginReady(true)
     setAuthenticated(false)
     setCsrfToken('')
     setDraft(structuredClone(defaultSiteContent))
@@ -269,8 +278,10 @@ export function AdminVaultPage() {
 
   if (checkingSession) {
     return (
-      <div className="flex min-h-screen items-center justify-center pt-20 font-mono text-xs text-klein-ice">
-        VERIFYING ENCRYPTED VAULT SESSION...
+      <div className="min-h-screen">
+        <div role="status" className="fixed inset-0 z-[120] flex items-center justify-center bg-[#06080E] font-mono text-xs text-klein-ice">
+          正在检查管理员会话…
+        </div>
       </div>
     )
   }
@@ -280,69 +291,63 @@ export function AdminVaultPage() {
    * ========================================================================== */
   if (!authenticated) {
     return (
-      <div className="flex min-h-screen items-center justify-center px-4 pt-24 pb-16">
-        <div className="w-full max-w-md rounded-3xl bg-[#101420] p-7 ring-1 ring-white/[0.08] sm:p-9">
-          <div className="flex items-center justify-between border-b border-white/[0.08] pb-4 font-mono text-[11px] tracking-[0.14em] text-white/55">
-            <span className="inline-flex items-center gap-2">
-              <LockIcon className="h-4 w-4 text-[#7DA2FF]" />
-              <span>DELTA VAULT · 机密管理终端</span>
-            </span>
-            <span>ZERO-TRUST</span>
-          </div>
-
-          <div className="mt-6 flex items-center gap-3.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#002FA7] text-white">
-              <DeltaLogo className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="font-display text-xl font-medium text-[#F2F4F8]">管理员安全核验</h1>
-              <p className="font-mono text-[11px] text-white/45">
-                PBKDF2-SHA512 (600K) · AES-256-GCM
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleLogin} className="mt-6 space-y-4">
-            <div>
-              <label
-                htmlFor="vault-passphrase"
-                className="block font-mono text-[11px] tracking-wider text-white/60"
-              >
-                MASTER PASSPHRASE · 管理员主口令
-              </label>
-              <input
-                id="vault-passphrase"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={passphrase}
-                onChange={(e) => setPassphrase(e.target.value)}
-                placeholder="输入管理员主口令..."
-                className="mt-2 h-11 w-full rounded-xl border border-white/10 bg-[#080A10] px-4 font-mono text-sm text-[#F2F4F8] focus:border-[#3B6EFF] focus:outline-none"
-              />
-            </div>
-
-            {loginError && (
-              <div className="rounded-xl border border-ember/40 bg-ember/10 px-3.5 py-2.5 font-mono text-xs text-ember">
-                {loginError}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="tl-btn tl-btn--primary w-full disabled:opacity-50"
-            >
-              {loginLoading ? '正在执行恒定时间密钥比对...' : '解锁加密管理后台'}
-            </button>
-          </form>
-
-          <div className="mt-6 rounded-2xl bg-[#080A10]/70 p-4 font-mono text-[11px] leading-relaxed text-white/45">
-            <div>· 连续 5 次验证失败将触发当前 IP 10 分钟安全封禁。</div>
-            <div>· 首次启动默认引导口令请查阅项目说明文档，建议登录后立即轮换。</div>
-          </div>
+      <VaultEntrance ready={loginReady} setReady={setLoginReady}>
+        <div className="flex items-center justify-between gap-3 border-b border-white/15 pb-4 font-mono text-[11px] tracking-[0.13em] text-[#c5cfdf]">
+          <span className="inline-flex items-center gap-2">
+            <LockIcon className="h-4 w-4 text-[#90b8ff]" /> DELTA VAULT
+          </span>
+          <button
+            type="button"
+            disabled={!loginReady || loginLoading}
+            onClick={() => setLoginReady(false)}
+            className="py-1 text-white/65 hover:text-white"
+          >
+            ↻ 重播开屏
+          </button>
         </div>
-      </div>
+        <h1 className="mt-6 font-serif text-[28px] font-semibold text-white">管理员安全核验</h1>
+
+        <form onSubmit={handleLogin} className="mt-6 space-y-4">
+          <div>
+            <label
+              htmlFor="vault-passphrase"
+              className="block text-sm text-white/75"
+            >
+              管理员主口令
+            </label>
+            <input
+              ref={passphraseRef}
+              id="vault-passphrase"
+              type="password"
+              disabled={!loginReady}
+              required
+              autoComplete="current-password"
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+              placeholder="输入管理员主口令"
+              className="mt-2 h-12 w-full rounded-md border border-white/25 bg-black/60 px-4 text-base text-white focus:border-[#85A9FF] focus:outline-none"
+            />
+          </div>
+
+          {loginError && (
+            <div role="alert" className="rounded-xl border border-ember/40 bg-ember/10 px-3.5 py-2.5 font-mono text-xs text-ember">
+              {loginError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={!loginReady || loginLoading}
+            className="tl-btn tl-btn--primary w-full disabled:opacity-50"
+          >
+            {loginLoading ? '正在核验…' : '解锁加密管理后台'}
+          </button>
+        </form>
+
+        <p className="mt-5 text-xs leading-relaxed text-white/60">
+          连续 5 次验证失败后，此 IP 将暂停登录 10 分钟。
+        </p>
+      </VaultEntrance>
     )
   }
 
@@ -420,8 +425,8 @@ export function AdminVaultPage() {
               ['meta', '01 · 首屏与中心介绍'],
               ['institutes', '02 · 六大研究院与武装力量'],
               ['personnel', '03 · 六位负责人档案'],
-              ['projects', '04 · 第二屏卡片项目'],
-              ['showcase', '05 · 第三屏占位展台'],
+              ['projects', '04 · 科研项目'],
+              ['showcase', '05 · 重点课题展位'],
               ['contact_security', '06 · 合作页与安全中心'],
             ] as [VaultTab, string][]
           ).map(([tabKey, label]) => (
@@ -763,7 +768,7 @@ export function AdminVaultPage() {
           <div className="mt-6 space-y-5">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-semibold text-ice">
-                第二屏科研项目卡片管理 ({draft.projects.length})
+                科研项目卡片管理 ({draft.projects.length})
               </h2>
               <button
                 type="button"
@@ -785,7 +790,7 @@ export function AdminVaultPage() {
                         leadSlug: 'lan-yin',
                         progress: 50,
                         status: '研发中',
-                        featured: true,
+                        featured: false,
                         isPlaceholder: true,
                         coverLabel: `SLOT-${num} // 新增课题缩略图占位`,
                         abstract: '在此填写新增科研课题摘要说明。',
@@ -800,6 +805,9 @@ export function AdminVaultPage() {
               </button>
             </div>
 
+            <p className="text-sm leading-relaxed text-white/65">
+              首页展示 3 个项目，优先展示勾选项。同一优先级按列表顺序排列。
+            </p>
             {draft.projects.map((proj, pIdx) => (
               <div
                 key={pIdx}
@@ -809,6 +817,18 @@ export function AdminVaultPage() {
                   <span className="font-mono text-xs text-klein-ice">
                     #{pIdx + 1} · {proj.id}
                   </span>
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-white/80">
+                    <input
+                      type="checkbox"
+                      checked={proj.featured}
+                      onChange={(event) => {
+                        const projects = [...draft.projects]
+                        projects[pIdx] = { ...proj, featured: event.target.checked }
+                        setDraft({ ...draft, projects })
+                      }}
+                    />
+                    首页优先
+                  </label>
                   <button
                     type="button"
                     onClick={() => {
@@ -939,7 +959,7 @@ export function AdminVaultPage() {
                 className="space-y-4 rounded-2xl border border-klein-vivid/25 bg-[#06112B]/90 p-6 sm:p-8"
               >
                 <div className="font-mono text-xs text-klein-ice">
-                  第三屏占位展台 #{sIdx + 1} · {slot.slotCode}
+                  课题展位 #{sIdx + 1}
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   <FieldInput
@@ -952,7 +972,7 @@ export function AdminVaultPage() {
                     }}
                   />
                   <FieldInput
-                    label="顶部提示徽标"
+                      label="指标说明标签"
                     value={slot.badge}
                     onChange={(v) => {
                       const next = [...draft.showcasePlaceholders]
@@ -961,7 +981,7 @@ export function AdminVaultPage() {
                     }}
                   />
                   <FieldInput
-                    label="16:10 视觉占位槽主文字"
+                      label="补充说明标题（选填）"
                     value={slot.visualPlaceholderLabel}
                     onChange={(v) => {
                       const next = [...draft.showcasePlaceholders]
@@ -970,7 +990,7 @@ export function AdminVaultPage() {
                     }}
                   />
                   <FieldInput
-                    label="视觉占位辅助说明"
+                      label="补充说明正文（选填）"
                     value={slot.visualHint}
                     onChange={(v) => {
                       const next = [...draft.showcasePlaceholders]
@@ -996,7 +1016,7 @@ export function AdminVaultPage() {
 
         {/* ================= TAB 6: CONTACT, SOCIALS & SECURITY ================= */}
         {activeTab === 'contact_security' && (
-          <div className="mt-6 grid gap-6 lg:grid-cols-12">
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Left 7 cols: Owner Contact & Social Links */}
             <div className="space-y-6 rounded-2xl border border-klein-vivid/25 bg-[#06112B]/90 p-6 lg:col-span-7">
               <h2 className="font-display text-lg font-semibold text-ice">
@@ -1087,7 +1107,7 @@ export function AdminVaultPage() {
                   {draft.socialChannels.map((ch, cIdx) => (
                     <div
                       key={ch.id}
-                      className="grid gap-2.5 rounded-xl border border-klein-vivid/20 bg-[#040B1E] p-3.5 sm:grid-cols-12"
+                      className="grid grid-cols-1 gap-2.5 rounded-xl border border-klein-vivid/20 bg-[#040B1E] p-3.5 sm:grid-cols-12"
                     >
                       <select
                         value={ch.platform}

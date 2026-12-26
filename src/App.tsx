@@ -8,7 +8,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom'
-import { SiteDataProvider } from '@/context/SiteDataContext'
+import { SiteDataProvider, useSiteData } from '@/context/SiteDataContext'
 import { BootSplash } from '@/components/BootSplash'
 import { Navbar } from '@/components/Navbar'
 import { Footer } from '@/components/Footer'
@@ -43,37 +43,69 @@ function NotFoundPage() {
 function AppShell() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { bootActive, completeBoot } = useSiteData()
 
   useEffect(() => {
+    if (location.hash) {
+      const rawId = location.hash.slice(1)
+      let targetId = rawId
+      try {
+        targetId = decodeURIComponent(rawId)
+      } catch {
+        // keep raw id if malformed
+      }
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const scrollToHash = () => {
+        const el = document.getElementById(targetId)
+        if (!el) return false
+        el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' })
+        return true
+      }
+      if (scrollToHash()) return
+      let raf2 = 0
+      const raf1 = window.requestAnimationFrame(() => {
+        if (!scrollToHash()) {
+          raf2 = window.requestAnimationFrame(() => {
+            scrollToHash()
+          })
+        }
+      })
+      return () => {
+        window.cancelAnimationFrame(raf1)
+        if (raf2) window.cancelAnimationFrame(raf2)
+      }
+    }
     window.scrollTo(0, 0)
-  }, [location.pathname])
+  }, [location.pathname, location.hash])
 
   // Secret owner shortcut: Ctrl + Shift + Alt + D opens /delta-vault without any public DOM link
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.shiftKey && e.altKey && e.key.toLowerCase() === 'd') {
         e.preventDefault()
+        if (bootActive) completeBoot()
         navigate('/delta-vault')
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [navigate])
+  }, [bootActive, completeBoot, navigate])
 
   const handleScrollToSection = (sectionId: string) => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (location.pathname !== '/') {
-      navigate('/')
-      window.setTimeout(() => {
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' })
-      }, 90)
+      navigate(`/#${sectionId}`)
       return
     }
-    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' })
+    const target = document.getElementById(sectionId)
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' })
   }
 
   return (
     <div className="min-h-screen bg-[#080A10] text-[#F2F4F8]">
-      <BootSplash />
+      {/* 切入管理端时立即卸载前台退场动画，避免两个开屏同时响应跳过键。 */}
+      <BootSplash key={location.pathname === '/delta-vault' ? 'vault' : 'public'} />
       <Navbar />
 
       <main>

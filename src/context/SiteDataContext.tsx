@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -59,7 +60,10 @@ export function SiteDataProvider({ children }: { children: ReactNode }) {
     }
   })
 
+  // A save or reset supersedes any public read already in flight.
+  const revision = useRef(0)
   const refreshFromServer = useCallback(async (signal?: AbortSignal) => {
+    const requestRevision = ++revision.current
     try {
       const res = await fetch('/api/content', {
         method: 'GET',
@@ -72,6 +76,7 @@ export function SiteDataProvider({ children }: { children: ReactNode }) {
         customized?: boolean
         content?: SiteContentData | null
       }
+      if (signal?.aborted || requestRevision !== revision.current) return
       if (json.customized && json.content) {
         setData(json.content)
         setIsCustomized(true)
@@ -116,6 +121,7 @@ export function SiteDataProvider({ children }: { children: ReactNode }) {
     bc.onmessage = (ev) => {
       const msg = ev.data as { type?: string; content?: SiteContentData | null }
       if (msg?.type === 'CONTENT_SYNC') {
+        revision.current++
         if (msg.content) {
           setData(msg.content)
           setIsCustomized(true)
@@ -130,6 +136,7 @@ export function SiteDataProvider({ children }: { children: ReactNode }) {
 
   const applyLiveContentUpdate = useCallback(
     (nextData: SiteContentData, customized = true) => {
+      revision.current++
       setData(nextData)
       setIsCustomized(customized)
       try {
@@ -138,6 +145,10 @@ export function SiteDataProvider({ children }: { children: ReactNode }) {
         } else {
           localStorage.removeItem(STATIC_FALLBACK_KEY)
         }
+      } catch {
+        // A full or unavailable cache must not prevent live updates.
+      }
+      try {
         if (typeof BroadcastChannel !== 'undefined') {
           const bc = new BroadcastChannel(SYNC_CHANNEL)
           bc.postMessage({

@@ -70,39 +70,30 @@ export function CenterIntroSections({
   }, [])
 
   // 2) Site 1 spring cursor-chasing 4/5 portrait preview
-  const setListRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
   const [hoveredInstIdx, setHoveredInstIdx] = useState<number | null>(null)
   const cursorSpring = useRef({
-    tx: 0,
     ty: 0,
-    cx: 0,
     cy: 0,
     active: false,
   })
 
   useEffect(() => {
-    const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    const preview = previewRef.current
+    if (!preview || hoveredInstIdx === null) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (!canHover || reduced) return
-
     let raf = 0
     const tick = () => {
       const sp = cursorSpring.current
-      const el = previewRef.current
-      if (el && sp.active) {
-        const vx = (sp.tx - sp.cx) * 0.16
-        const vy = (sp.ty - sp.cy) * 0.16
-        sp.cx += vx
-        sp.cy += vy
-        const tilt = Math.max(-6, Math.min(6, vx * 0.32))
-        el.style.transform = `translate3d(${sp.cx.toFixed(1)}px, ${sp.cy.toFixed(1)}px, 0) rotate(${tilt.toFixed(2)}deg)`
-      }
+      sp.cy += (sp.ty - sp.cy) * (reduced ? 1 : 0.16)
+      const limit = (preview.parentElement?.clientHeight ?? 0) - preview.offsetHeight
+      const y = Math.max(0, Math.min(sp.cy - preview.offsetHeight / 2, limit))
+      preview.style.transform = `translateY(${y}px)`
       raf = requestAnimationFrame(tick)
     }
-    raf = requestAnimationFrame(tick)
+    tick()
     return () => cancelAnimationFrame(raf)
-  }, [])
+  }, [hoveredInstIdx])
 
   // 3) Site 1 dimensional perspective gallery with center optical spotlight & peripheral dimming
   const galleryWindowRef = useRef<HTMLDivElement>(null)
@@ -112,7 +103,7 @@ export function CenterIntroSections({
   useEffect(() => {
     const win = galleryWindowRef.current
     if (!win || !galleryItems.length) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     let raf = 0
     let offset = 0
@@ -173,9 +164,21 @@ export function CenterIntroSections({
       raf = requestAnimationFrame(render)
     }
 
-    raf = requestAnimationFrame(render)
+    const syncMotion = () => {
+      cancelAnimationFrame(raf)
+      if (motion.matches) {
+        // 切换到静态布局时，清除画廊动画上一次写入的位置和尺寸。
+        galleryItemRefs.current.forEach((item) => item?.removeAttribute('style'))
+      } else {
+        last = 0
+        raf = requestAnimationFrame(render)
+      }
+    }
+    syncMotion()
+    motion.addEventListener('change', syncMotion)
     return () => {
       cancelAnimationFrame(raf)
+      motion.removeEventListener('change', syncMotion)
       win.removeEventListener('pointerenter', onEnter)
       win.removeEventListener('pointerleave', onLeave)
     }
@@ -233,18 +236,20 @@ export function CenterIntroSections({
                   <i />
                   <i />
                 </div>
-                <span className="font-mono text-[11px] text-white/30">
+                <span className="min-w-0 font-mono text-[11px] text-white/30 [overflow-wrap:anywhere]">
                   delta://observatory/six-divisions
                 </span>
-                <span className="ml-auto inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.16em] text-[#85A9FF]">
+                <span className="ml-auto inline-flex shrink-0 items-center gap-2 font-mono text-[10px] tracking-[0.16em] text-[#85A9FF]">
                   <span className="live-dot" />
                   <span>LIVE SYNC</span>
                 </span>
               </div>
 
-              <div className="relative h-56 overflow-hidden border-b border-white/[0.06] bg-[#06080E]/75 sm:h-64">
-                <WaveLaneCanvas density={0.95} />
-                <div className="pointer-events-none absolute bottom-4 left-5 right-5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] tracking-[0.14em] text-white/30">
+              <div className="flex h-56 flex-col overflow-hidden border-b border-white/[0.06] bg-[#06080E]/75 sm:h-64">
+                <div className="relative min-h-0 flex-1">
+                  <WaveLaneCanvas density={0.95} />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-5 pb-4 font-mono text-[10px] tracking-[0.14em] text-white/30">
                   <span>WAVEFORM · 06 PARALLEL RESEARCH LANES</span>
                   <span>CONTAINMENT READY</span>
                 </div>
@@ -299,16 +304,13 @@ export function CenterIntroSections({
           </div>
 
           <div
-            ref={setListRef}
             onPointerMove={(e) => {
+              if (e.pointerType === 'touch') return
               const rect = e.currentTarget.getBoundingClientRect()
-              const x = e.clientX - rect.left + 28
-              const y = e.clientY - rect.top - 115
+              const y = e.clientY - rect.top
               if (!cursorSpring.current.active) {
-                cursorSpring.current.cx = x
                 cursorSpring.current.cy = y
               }
-              cursorSpring.current.tx = x
               cursorSpring.current.ty = y
               cursorSpring.current.active = true
             }}
@@ -324,7 +326,9 @@ export function CenterIntroSections({
               return (
                 <div
                   key={inst.id}
-                  onPointerEnter={() => setHoveredInstIdx(idx)}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== 'touch') setHoveredInstIdx(idx)
+                  }}
                   className="bs-artist"
                 >
                   <span className="font-expanded text-base font-bold text-[#85A9FF]/70">
@@ -377,7 +381,7 @@ export function CenterIntroSections({
             <div
               ref={previewRef}
               aria-hidden="true"
-              className={`pointer-events-none absolute left-0 top-0 z-30 hidden w-56 overflow-hidden rounded-2xl bg-[#0D111C] p-2.5 shadow-2xl ring-1 ring-white/20 transition-opacity duration-200 lg:block ${
+              className={`bs-portrait-preview pointer-events-none absolute top-0 z-30 hidden overflow-hidden rounded-2xl bg-[#0D111C] p-2.5 shadow-2xl ring-1 ring-white/20 transition-opacity duration-200 lg:block ${
                 hoveredInst ? 'opacity-100' : 'opacity-0'
               }`}
             >
@@ -398,7 +402,7 @@ export function CenterIntroSections({
                     <div className="font-mono text-[9.5px] tracking-widest text-[#85A9FF]">
                       {hoveredInst.code}
                     </div>
-                    <div className="mt-0.5 truncate font-serif text-base font-bold text-white">
+                    <div className="mt-0.5 font-serif text-sm font-bold text-white [overflow-wrap:anywhere] xl:text-base">
                       {hoveredLeader ? hoveredLeader.name : hoveredInst.name}
                     </div>
                   </div>
@@ -438,12 +442,12 @@ export function CenterIntroSections({
                     {/* Oversized ArchivoExpanded background stamp */}
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute right-6 top-3 font-expanded text-6xl font-extrabold leading-none tracking-tighter text-[#002FA7]/[0.09] sm:text-7xl"
+                      className="pointer-events-none absolute right-6 top-3 font-expanded text-5xl font-extrabold leading-none tracking-tighter text-[#002FA7]/[0.09] sm:text-7xl"
                     >
                       0{idx + 1}
                     </span>
 
-                    <div className="relative z-10 flex items-center gap-3 font-mono text-[10.5px] tracking-[0.16em] text-[#002FA7]">
+                    <div className="relative z-10 flex flex-wrap items-center gap-x-3 gap-y-1 pr-24 font-mono text-[10.5px] tracking-[0.16em] text-[#002FA7] sm:pr-32">
                       <span>{axiom.code}</span>
                       <span className="opacity-35">·</span>
                       <span className="text-black/45">{axiom.tag}</span>
@@ -497,6 +501,7 @@ export function CenterIntroSections({
           {galleryItems.map((inst, idx) => (
             <div
               key={`${inst.id}-${idx}`}
+              aria-hidden={idx >= data.institutes.length || undefined}
               ref={(el) => {
                 galleryItemRefs.current[idx] = el
               }}

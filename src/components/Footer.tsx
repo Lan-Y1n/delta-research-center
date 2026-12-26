@@ -1,9 +1,39 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useSiteData } from '@/context/SiteDataContext'
-import { DeltaLogo } from './Icons'
+import { ArrowUpRightIcon, DeltaLogo } from './Icons'
 
 export function Footer() {
   const { data, replayBoot } = useSiteData()
+  const { pathname } = useLocation()
+
+  if (pathname === '/') {
+    return (
+      <footer className="home-footer">
+        <div className="tl-wrap">
+          <section aria-label="合作联络引导" className="home-heading">
+            <div>
+              <h2>合作与联络</h2>
+              <a className="tl-link mt-3" href={`mailto:${data.contact.primaryEmail}`}>
+                {data.contact.primaryEmail}
+              </a>
+            </div>
+            <Link to="/cooperation" className="tl-btn tl-btn--primary">
+              联系我们 <ArrowUpRightIcon />
+            </Link>
+          </section>
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-t border-white/10 py-7 text-sm text-[#9faac1]">
+            <span className="inline-flex items-center gap-2.5">
+              <DeltaLogo className="h-5 w-5" /> © 2026 {data.meta.brandZh}
+            </span>
+            <div className="flex gap-6">
+              <Link to="/about" className="hover:text-white">中心介绍与科研宪章</Link>
+              <button type="button" onClick={replayBoot} className="hover:text-white">重播开屏</button>
+            </div>
+          </div>
+        </div>
+      </footer>
+    )
+  }
 
   return (
     <footer className="relative overflow-hidden border-t border-white/[0.06] bg-[#06080E] pt-20 pb-8 text-white">
@@ -73,7 +103,7 @@ export function Footer() {
               <li>
                 <a
                   href={`mailto:${data.contact.primaryEmail}`}
-                  className="font-mono text-xs text-white/40 transition-colors hover:text-white"
+                  className="font-mono text-xs text-white/40 transition-colors [overflow-wrap:anywhere] hover:text-white"
                 >
                   {data.contact.primaryEmail}
                 </a>
@@ -93,7 +123,7 @@ export function Footer() {
         {/* Monumental ArchivoExpanded Architectural Wordmark */}
         <div
           aria-hidden="true"
-          className="pointer-events-none mt-10 select-none overflow-hidden text-center font-expanded text-[clamp(44px,11.5vw,168px)] font-extrabold leading-[0.84] tracking-[-0.04em] text-white/[0.032]"
+          className="pointer-events-none mt-10 select-none text-center font-expanded text-[clamp(36px,11.5vw,168px)] font-extrabold leading-[1.08] tracking-[-0.04em] text-white/[0.032]"
         >
           DELTA INSTITUTE
         </div>

@@ -23,10 +23,6 @@ export function InstitutePage() {
   const [activeAnchor, setActiveAnchor] = useState('area-directives')
 
   useEffect(() => {
-    setActiveAnchor('area-directives')
-  }, [slug])
-
-  useEffect(() => {
     const img = heroImgRef.current
     if (!img) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -47,29 +43,31 @@ export function InstitutePage() {
   }, [slug])
 
   useEffect(() => {
-    const ids = [
-      'area-directives',
-      ...(hasLeader ? ['area-director'] : []),
-      ...(isArmedForces ? ['area-facilities'] : []),
-      'area-projects',
-    ]
-    const els = ids
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => Boolean(el))
-    if (!els.length) return
-
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setActiveAnchor(entry.target.id)
-          }
-        }
-      },
-      { rootMargin: '-25% 0px -55% 0px' }
-    )
-    els.forEach((el) => io.observe(el))
-    return () => io.disconnect()
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('.tl-areas section[id]'))
+    if (!sections.length) return
+    // 在导航栏下沿按阅读顺序判定，避免同屏出现多节时高亮跳到下一节。
+    const marker = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 1
+    let frame = 0
+    const update = () => {
+      frame = 0
+      let current = sections[0]
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top > marker) break
+        current = section
+      }
+      setActiveAnchor(current.id)
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      cancelAnimationFrame(frame)
+    }
   }, [slug, isArmedForces, hasLeader])
 
   if (!institute) {
@@ -120,7 +118,7 @@ export function InstitutePage() {
             <div className="relative lg:col-span-7">
               <span
                 aria-hidden="true"
-                className="pointer-events-none font-expanded text-6xl font-extrabold leading-none tracking-tighter text-white/[0.06] sm:text-8xl"
+                className="pointer-events-none block font-expanded text-6xl font-extrabold leading-none tracking-tighter text-white/[0.06] sm:text-8xl"
               >
                 0{institute.order}
               </span>
@@ -129,7 +127,7 @@ export function InstitutePage() {
                 as="h1"
                 immediate
                 text={institute.name}
-                className="tl-h1 -mt-4 text-white sm:-mt-6"
+                className="tl-h1 mt-2 text-white"
               />
 
               <p className="tl-serif-sub mt-2">{institute.nameEn}</p>
@@ -163,6 +161,7 @@ export function InstitutePage() {
               <a
                 key={item.id}
                 href={`#${item.id}`}
+                aria-current={activeAnchor === item.id ? 'location' : undefined}
                 onClick={() => setActiveAnchor(item.id)}
                 className={`tl-areas__link ${activeAnchor === item.id ? 'is-active' : ''}`}
               >
@@ -173,8 +172,8 @@ export function InstitutePage() {
 
           <div className="space-y-8">
             {/* 01 Core Directives */}
-            <RevealBlock>
-              <section id="area-directives" className="tl-area scroll-mt-[calc(var(--nav-h)+24px)]">
+            <section id="area-directives">
+              <RevealBlock className="tl-area">
                 <div className="tl-eyebrow">
                   <span>{sectionNumbers['area-directives']} · CORE DIRECTIVES</span>
                 </div>
@@ -205,62 +204,56 @@ export function InstitutePage() {
                     )
                   })}
                 </div>
-              </section>
-            </RevealBlock>
+              </RevealBlock>
+            </section>
 
             {/* 02 Prominent Spotlight Banner -> Leader's Independent Personal Profile Page */}
             {leader && (
-              <RevealBlock panel>
-                <section
-                  id="area-director"
-                  aria-label="院所负责人专席入口"
-                  className="tl-section--klein scroll-mt-[calc(var(--nav-h)+24px)] rounded-[28px] p-7 shadow-klein-glow sm:p-10"
+              <section id="area-director" aria-label="院所负责人专席入口">
+                <RevealBlock
+                  panel
+                  className="tl-section--klein rounded-[28px] p-7 shadow-klein-glow sm:p-10"
                 >
-                  <div className="grid items-center gap-8 md:grid-cols-12">
-                    <div className="flex items-center gap-6 md:col-span-8">
-                      <div className="relative h-32 w-24 shrink-0 overflow-hidden rounded-2xl bg-[#06080E]/50 shadow-xl ring-1 ring-white/25 sm:w-28">
-                        <img
-                          src={leader.portrait}
-                          alt={leader.name}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-white/60">
-                          {leader.isEncrypted && <LockIcon className="h-3 w-3" />}
-                          <span>{leader.personnelCode} · CHIEF DIRECTOR</span>
-                        </div>
-                        <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                          {leader.name}
-                        </h2>
-                        <p className="mt-1 font-serif text-base italic text-white/70">
-                          {leader.title}
-                        </p>
-                        <p className="mt-3 max-w-xl text-[13.5px] leading-relaxed text-white/75">
-                          {leader.summary}
-                        </p>
-                      </div>
+                  <div className="grid items-center gap-6 sm:grid-cols-[auto_minmax(0,1fr)] xl:grid-cols-[auto_minmax(0,1fr)_auto]">
+                    <div className="relative h-28 w-24 overflow-hidden rounded-2xl bg-[#06080E]/50 shadow-xl ring-1 ring-white/25 sm:row-span-2 sm:h-32 sm:w-28 xl:row-span-1">
+                      <img
+                        src={leader.portrait}
+                        alt={leader.name}
+                        className="h-full w-full object-cover"
+                      />
                     </div>
 
-                    <div className="flex md:col-span-4 md:justify-end">
-                      <Link
-                        to={`/leader/${leader.slug}`}
-                        className="tl-btn tl-btn--paper w-full sm:w-auto"
-                      >
-                        <span>查看负责人个人具体介绍</span>
-                        <ArrowUpRightIcon className="h-4 w-4" />
-                      </Link>
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
+                      <div className="inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.18em] text-white/70">
+                        {leader.isEncrypted && <LockIcon className="h-3 w-3" />}
+                        <span>{leader.personnelCode} · CHIEF DIRECTOR</span>
+                      </div>
+                      <h2 className="mt-2 font-serif text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                        {leader.name}
+                      </h2>
+                      <p className="mt-1 font-serif text-base italic text-white/70">
+                        {leader.title}
+                      </p>
+                      <p className="mt-3 max-w-xl text-[13.5px] leading-relaxed text-white/75">
+                        {leader.summary}
+                      </p>
                     </div>
+                    <Link
+                      to={`/leader/${leader.slug}`}
+                      className="tl-btn tl-btn--paper sm:justify-self-start"
+                    >
+                      <span>查看负责人档案</span>
+                      <ArrowUpRightIcon className="h-4 w-4" />
+                    </Link>
                   </div>
-                </section>
-              </RevealBlock>
+                </RevealBlock>
+              </section>
             )}
 
             {/* 03 Facilities (Armed Forces Division only) */}
             {isArmedForces && (
-              <RevealBlock>
-                <section id="area-facilities" className="tl-area scroll-mt-[calc(var(--nav-h)+24px)]">
+              <section id="area-facilities">
+                <RevealBlock className="tl-area">
                   <div className="tl-eyebrow">
                     <span>{sectionNumbers['area-facilities']} · KEY FACILITIES</span>
                   </div>
@@ -286,13 +279,13 @@ export function InstitutePage() {
                       )
                     })}
                   </div>
-                </section>
-              </RevealBlock>
+                </RevealBlock>
+              </section>
             )}
 
             {/* Affiliated Projects */}
-            <RevealBlock>
-              <section id="area-projects" className="tl-area scroll-mt-[calc(var(--nav-h)+24px)]">
+            <section id="area-projects">
+              <RevealBlock className="tl-area">
                 <div className="tl-eyebrow">
                   <span>{sectionNumbers['area-projects']} · AFFILIATED PROJECTS</span>
                 </div>
@@ -346,8 +339,8 @@ export function InstitutePage() {
                     当前领域暂无公开立项，可在管理后台实时新增。
                   </p>
                 )}
-              </section>
-            </RevealBlock>
+              </RevealBlock>
+            </section>
           </div>
         </div>
 

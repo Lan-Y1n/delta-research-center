@@ -113,7 +113,7 @@ export function ProjectDetailPage() {
             )}
 
             {leader && (
-              <Link to={`/leader/${leader.slug}`} className="tl-btn tl-btn--primary">
+              <Link to={`/leader/${leader.slug}`} className="tl-btn tl-btn--primary tl-btn--wrap">
                 <span>负责人介绍：{leader.name}</span>
                 <ArrowUpRightIcon className="h-3.5 w-3.5" />
               </Link>

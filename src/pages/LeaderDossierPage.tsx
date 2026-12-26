@@ -112,7 +112,7 @@ export function LeaderDossierPage() {
                 as="h1"
                 immediate
                 text={leader.name}
-                className="mt-4 font-serif text-[clamp(44px,5.6vw,82px)] font-bold leading-[1.02] tracking-[-0.03em] text-white"
+                className="mt-4 font-serif text-[clamp(44px,5.6vw,82px)] font-bold leading-[1.18] tracking-[-0.03em] text-white [overflow-wrap:anywhere]"
               />
 
               <p className="tl-serif-sub mt-2">{leader.nameEn}</p>
@@ -255,7 +255,7 @@ export function LeaderDossierPage() {
                   </div>
                   <div className="mt-3">
                     <div
-                      className={`truncate font-serif text-base font-bold ${
+                      className={`font-serif text-base font-bold [overflow-wrap:anywhere] ${
                         isCurrent ? 'text-white' : 'text-white/55 group-hover:text-white'
                       }`}
                     >
