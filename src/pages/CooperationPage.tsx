@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useSiteData } from '@/context/SiteDataContext'
 import { RevealBlock, SplitHeading } from '@/components/FrontierPrimitives'
 import { ArrowUpRightIcon, SocialGlyph } from '@/components/Icons'
+import { VisitorMessages } from '@/components/messages/VisitorMessages'
 
 export function CooperationPage() {
   const { data } = useSiteData()
@@ -50,6 +51,9 @@ export function CooperationPage() {
           <p className="tl-serif-sub mt-2">External Liaison &amp; Social Channels</p>
 
           <p className="tl-lede mt-5">{contact.bio}</p>
+          <a href="#messages" className="mt-5 inline-block text-sm text-klein-glow hover:text-white lg:hidden">
+            给站长留言 ↓
+          </a>
         </div>
       </section>
 
@@ -128,7 +132,8 @@ export function CooperationPage() {
           </aside>
 
           {/* Right Column: Clickable Social Media Matrix + Cooperation Modes */}
-          <div className="space-y-14 lg:col-span-7">
+          <div className="min-w-0 space-y-14 lg:col-span-7">
+            <VisitorMessages />
             <section aria-labelledby="social-links-heading">
               <div className="mb-6">
                 <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/30">

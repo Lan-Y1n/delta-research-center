@@ -193,13 +193,16 @@ export function ScrubStatement({ text, className = '' }: { text: string; classNa
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const spans = Array.from(el.querySelectorAll<HTMLSpanElement>('[data-scrub-token]'))
-    let queued = false
+    let frame: number | null = null
 
     const paint = () => {
-      queued = false
+      frame = null
+      if (motion.matches) {
+        spans.forEach(span => { span.style.opacity = span.dataset.focal === 'true' ? '1' : '0.68' })
+        return
+      }
       const rect = el.getBoundingClientRect()
       const progress =
         Math.min(
@@ -217,17 +220,21 @@ export function ScrubStatement({ text, className = '' }: { text: string; classNa
     }
 
     const onScroll = () => {
-      if (!queued) {
-        queued = true
-        requestAnimationFrame(paint)
-      }
+      if (!motion.matches && frame === null) frame = requestAnimationFrame(paint)
+    }
+    const syncMotion = () => {
+      if (frame !== null) cancelAnimationFrame(frame)
+      paint()
     }
 
+    motion.addEventListener('change', syncMotion)
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onScroll, { passive: true })
     paint()
 
     return () => {
+      if (frame !== null) cancelAnimationFrame(frame)
+      motion.removeEventListener('change', syncMotion)
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
     }

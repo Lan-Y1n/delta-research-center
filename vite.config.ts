@@ -1,12 +1,13 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { createVaultService } from './server/vaultCore.mjs'
+import { createVaultService, loadSiteEnv } from './server/vaultCore.mjs'
 
 function deltaVaultPlugin(): Plugin {
   const attachMiddleware = (middlewares: {
     use: (fn: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse, next: () => void) => void) => void
   }) => {
+    loadSiteEnv()
     const vault = createVaultService()
     middlewares.use((req, res, next) => {
       const url = req.url || '/'
@@ -29,15 +30,18 @@ function deltaVaultPlugin(): Plugin {
           res.end(JSON.stringify({ error: 'VAULT_SERVICE_ERROR' }))
         })
     })
+    return vault
   }
 
   return {
     name: 'delta-vault-security-api',
     configureServer(server) {
-      attachMiddleware(server.middlewares)
+      const vault = attachMiddleware(server.middlewares)
+      server.httpServer?.once('close', () => void vault.close())
     },
     configurePreviewServer(server) {
-      attachMiddleware(server.middlewares)
+      const vault = attachMiddleware(server.middlewares)
+      server.httpServer.once('close', () => void vault.close())
     },
   }
 }

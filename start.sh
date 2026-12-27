@@ -19,8 +19,8 @@ for arg in "$@"; do
   esac
 done
 
-if ! command -v node >/dev/null 2>&1; then
-  echo "[ERROR] Node.js not found. Please install Node.js 18+ first." >&2
+if ! node -e "const [m,n]=process.versions.node.split('.').map(Number);process.exit(m>22 || (m===22 && n>=18) ? 0 : 1)" 2>/dev/null; then
+  echo "[ERROR] Please install Node.js 22.18+ or 24 LTS from https://nodejs.org/" >&2
   exit 1
 fi
 

@@ -11,6 +11,7 @@ import {
 } from './FrontierPrimitives'
 import { WaveLaneCanvas } from './WaveLaneCanvas'
 import { ArrowUpRightIcon } from './Icons'
+import { visibleFrames } from './visibleFrames'
 
 const GALLERY_CURVE = [1, 0.78, 0.56, 0.44, 0.38, 0.34]
 
@@ -18,8 +19,8 @@ const GALLERY_CURVE = [1, 0.78, 0.56, 0.44, 0.38, 0.34]
  * 首页第三屏及后续：研究中心介绍（多字体排版与强聚光对比版）
  * - 宪章宣言：核心哲学术语以加粗人文衬线 + 克莱因蓝下划线突出，非重点词句轻字重退后
  * - 六院名录：悬停某一行时其余五行自动压暗至 28% 不透明度 (`has-hover`)，将被选院所推向绝对视觉中心
- * - 治院公理：白色展馆级海报叠印超大号 `ArchivoExpanded` 水印序号 + 衬线主标题
- * - 透视画廊与基准数字：中心画幅高明度聚光、边缘画幅压暗衰减；基准读数采用巨幅 `ArchivoExpanded`
+ * - 治院公理：白色展馆级海报叠印超大号 `Unbounded` 水印序号 + 衬线主标题
+ * - 透视画廊与基准数字：中心画幅高明度聚光、边缘画幅压暗衰减；基准读数采用巨幅 `Unbounded`
  */
 export function CenterIntroSections({
   pinnedManifesto = false,
@@ -105,11 +106,10 @@ export function CenterIntroSections({
     if (!win || !galleryItems.length) return
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-    let raf = 0
+    let stop: (() => void) | undefined
     let offset = 0
     let speed = 1
     let targetSpeed = 1
-    let last = 0
     const baseW = 260
     const gap = 18
     const totalSpan = galleryItems.length * (baseW + gap)
@@ -132,9 +132,7 @@ export function CenterIntroSections({
       return GALLERY_CURVE[i0] + (GALLERY_CURVE[i1] - GALLERY_CURVE[i0]) * frac
     }
 
-    const render = (now: number) => {
-      const dt = last ? Math.min(40, now - last) : 16
-      last = now
+    const render = (dt: number) => {
       speed += (targetSpeed - speed) * 0.08
       offset = (offset + dt * 0.04 * speed) % totalSpan
 
@@ -160,24 +158,22 @@ export function CenterIntroSections({
         itemEl.style.transform = `translate3d(${x.toFixed(1)}px, -50%, 0)`
         itemEl.style.filter = `brightness(${bright.toFixed(2)}) saturate(${sat.toFixed(2)})`
       })
-
-      raf = requestAnimationFrame(render)
     }
 
     const syncMotion = () => {
-      cancelAnimationFrame(raf)
+      stop?.()
+      stop = undefined
       if (motion.matches) {
         // 切换到静态布局时，清除画廊动画上一次写入的位置和尺寸。
         galleryItemRefs.current.forEach((item) => item?.removeAttribute('style'))
       } else {
-        last = 0
-        raf = requestAnimationFrame(render)
+        stop = visibleFrames(win, render)
       }
     }
     syncMotion()
     motion.addEventListener('change', syncMotion)
     return () => {
-      cancelAnimationFrame(raf)
+      stop?.()
       motion.removeEventListener('change', syncMotion)
       win.removeEventListener('pointerenter', onEnter)
       win.removeEventListener('pointerleave', onLeave)
@@ -439,7 +435,7 @@ export function CenterIntroSections({
               {data.axioms.map((axiom, idx) => (
                 <RevealBlock key={axiom.code} index={idx}>
                   <article className="bs-poster overflow-hidden">
-                    {/* Oversized ArchivoExpanded background stamp */}
+                    {/* Oversized Unbounded background stamp */}
                     <span
                       aria-hidden="true"
                       className="pointer-events-none absolute right-6 top-3 font-expanded text-5xl font-extrabold leading-none tracking-tighter text-[#002FA7]/[0.09] sm:text-7xl"
@@ -479,7 +475,7 @@ export function CenterIntroSections({
         </div>
       </section>
 
-      {/* 3E: Center-Spotlight Perspective Gallery + Monumental ArchivoExpanded Figures */}
+      {/* 3E: Center-Spotlight Perspective Gallery + Monumental Unbounded Figures */}
       <section aria-label="实验扇区影像与关键指标" className="tl-section">
         <div className="tl-wrap">
           <div className="tl-head">

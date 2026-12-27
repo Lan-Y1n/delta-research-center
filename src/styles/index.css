@@ -1832,7 +1832,7 @@
   will-change: transform, width, height, filter, opacity;
 }
 
-/* ---------- Monumental ArchivoExpanded Stair-Stepped Figures ---------- */
+/* ---------- Monumental Unbounded Stair-Stepped Figures ---------- */
 .tl-figures {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2005,6 +2005,13 @@
   }
   .portal-section {
     clip-path: none !important;
+  }
+  [data-scrub-token] {
+    opacity: 0.68 !important;
+    transition: none !important;
+  }
+  [data-scrub-token][data-focal="true"] {
+    opacity: 1 !important;
   }
   /* 停用动画时，画廊不能依赖脚本来分配每张图片的位置。 */
   .bs-gallery-window {

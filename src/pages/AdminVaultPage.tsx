@@ -10,8 +10,9 @@ import {
 import { useSiteData } from '@/context/SiteDataContext'
 import { VaultEntrance } from '@/components/VaultEntrance'
 import { LockIcon } from '@/components/Icons'
+import { MessageInbox } from '@/components/messages/MessageInbox'
 
-type VaultTab = 'meta' | 'institutes' | 'personnel' | 'projects' | 'showcase' | 'contact_security'
+type VaultTab = 'meta' | 'institutes' | 'personnel' | 'projects' | 'showcase' | 'contact_security' | 'messages'
 
 interface AuditEntry {
   ts: string
@@ -387,14 +388,16 @@ export function AdminVaultPage() {
             >
               新标签预览前台 ↗
             </Link>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSaveAll(`Updated ${activeTab}`)}
-              className="tl-btn tl-btn--sm tl-btn--primary disabled:opacity-50"
-            >
-              {saving ? '加密保存中...' : '加密保存并实时同步全站'}
-            </button>
+            {activeTab !== 'messages' && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSaveAll(`Updated ${activeTab}`)}
+                className="tl-btn tl-btn--sm tl-btn--primary disabled:opacity-50"
+              >
+                {saving ? '加密保存中...' : '加密保存并实时同步全站'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void handleLogout()}
@@ -428,6 +431,7 @@ export function AdminVaultPage() {
               ['projects', '04 · 科研项目'],
               ['showcase', '05 · 重点课题展位'],
               ['contact_security', '06 · 合作页与安全中心'],
+              ['messages', '07 · 访客留言'],
             ] as [VaultTab, string][]
           ).map(([tabKey, label]) => (
             <button
@@ -440,6 +444,8 @@ export function AdminVaultPage() {
             </button>
           ))}
         </div>
+
+        {activeTab === 'messages' && <MessageInbox csrfToken={csrfToken} />}
 
         {/* ================= TAB 1: META & AXIOMS ================= */}
         {activeTab === 'meta' && (
@@ -1110,13 +1116,14 @@ export function AdminVaultPage() {
                       className="grid grid-cols-1 gap-2.5 rounded-xl border border-klein-vivid/20 bg-[#040B1E] p-3.5 sm:grid-cols-12"
                     >
                       <select
+                        aria-label="社交平台"
                         value={ch.platform}
                         onChange={(e) => {
                           const next = [...draft.socialChannels]
                           next[cIdx] = { ...ch, platform: e.target.value as SocialPlatformId }
                           setDraft({ ...draft, socialChannels: next })
                         }}
-                        className="h-9 rounded-lg border border-klein-vivid/30 bg-[#020614] px-2 text-xs text-ice sm:col-span-3"
+                        className="h-9 min-w-0 rounded-lg border border-klein-vivid/30 bg-[#020614] px-2 text-xs text-ice sm:col-span-4"
                       >
                         {SOCIAL_PLATFORMS.map((p) => (
                           <option key={p} value={p}>
@@ -1125,6 +1132,7 @@ export function AdminVaultPage() {
                         ))}
                       </select>
                       <input
+                        aria-label="展示名称"
                         value={ch.label}
                         onChange={(e) => {
                           const next = [...draft.socialChannels]
@@ -1132,9 +1140,21 @@ export function AdminVaultPage() {
                           setDraft({ ...draft, socialChannels: next })
                         }}
                         placeholder="展示名称"
-                        className="h-9 rounded-lg border border-klein-vivid/30 bg-[#020614] px-2.5 text-xs text-ice sm:col-span-3"
+                        className="h-9 min-w-0 rounded-lg border border-klein-vivid/30 bg-[#020614] px-2.5 text-xs text-ice sm:col-span-4"
                       />
                       <input
+                        aria-label="社交账号"
+                        value={ch.handle}
+                        onChange={(e) => {
+                          const next = [...draft.socialChannels]
+                          next[cIdx] = { ...ch, handle: e.target.value }
+                          setDraft({ ...draft, socialChannels: next })
+                        }}
+                        placeholder="社交账号（@用户名）"
+                        className="h-9 min-w-0 rounded-lg border border-klein-vivid/30 bg-[#020614] px-2.5 text-xs text-ice sm:col-span-4"
+                      />
+                      <input
+                        aria-label="社交平台链接"
                         value={ch.href}
                         onChange={(e) => {
                           const next = [...draft.socialChannels]
@@ -1142,7 +1162,7 @@ export function AdminVaultPage() {
                           setDraft({ ...draft, socialChannels: next })
                         }}
                         placeholder="https://..."
-                        className="h-9 rounded-lg border border-klein-vivid/30 bg-[#020614] px-2.5 font-mono text-xs text-ice sm:col-span-5"
+                        className="h-9 min-w-0 rounded-lg border border-klein-vivid/30 bg-[#020614] px-2.5 font-mono text-xs text-ice sm:col-span-10"
                       />
                       <button
                         type="button"
@@ -1152,7 +1172,7 @@ export function AdminVaultPage() {
                             socialChannels: draft.socialChannels.filter((_, i) => i !== cIdx),
                           })
                         }
-                        className="text-xs text-ember hover:underline sm:col-span-1"
+                        className="text-xs text-ember hover:underline sm:col-span-2"
                       >
                         删除
                       </button>
@@ -1178,7 +1198,7 @@ export function AdminVaultPage() {
                   onChange={setCurrentKeyInput}
                 />
                 <FieldInput
-                  label="新主口令（至少 10 位字符）"
+                  label="新主口令（至少 10 个字符，最多 256 个 UTF-8 字节）"
                   type="password"
                   value={newKeyInput}
                   onChange={setNewKeyInput}

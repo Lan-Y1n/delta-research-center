@@ -5,7 +5,7 @@ import { DeltaLogo } from './Icons'
 
 /**
  * 开屏动画：系统登录与载入（强视觉重心版）
- * 以巨幅 ArchivoExpanded 读数百分比与人文衬线院所标题为唯一视觉焦点，技术参数压低至微弱灰度。
+ * 以巨幅 Unbounded 读数百分比与人文衬线院所标题为唯一视觉焦点，技术参数压低至微弱灰度。
  */
 const SPLASH_STATUS = {
   login: 'AUTHENTICATING OBSERVER CREDENTIAL...',
@@ -136,7 +136,7 @@ export function BootSplash() {
                   </h2>
                 </div>
 
-                {/* Monumental ArchivoExpanded Counter */}
+                {/* Monumental Unbounded Counter */}
                 <div aria-hidden="true" className="shrink-0 self-end font-expanded text-5xl font-bold leading-none tracking-[-0.04em] text-white tabular-nums sm:text-6xl md:text-7xl">
                   {String(progress).padStart(3, '0')}
                   <span className="ml-1 font-serif text-2xl font-light italic text-[#85A9FF]">

@@ -2,6 +2,8 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { clientIpResolver, requestLimit } from './requestLimits.mts'
+import { validateSiteContent } from './siteContent.mts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_DATA_DIR = path.join(__dirname, 'data')
@@ -12,6 +14,29 @@ const SESSION_TTL_MS = 2 * 60 * 60 * 1000 // 2 hours
 const MAX_FAILED_ATTEMPTS = 5
 const LOCKOUT_MS = 10 * 60 * 1000 // 10 minutes
 const MAX_BODY_BYTES = 512 * 1024 // 512 KB
+const MAX_PASSPHRASE_BYTES = 256
+
+function passphraseError(value) {
+  if (typeof value !== 'string') return '主口令至少需要 10 个字符'
+  if (Buffer.byteLength(value) > MAX_PASSPHRASE_BYTES) return '主口令不能超过 256 个 UTF-8 字节'
+  if (Array.from(value.trim()).length < 10) return '主口令至少需要 10 个字符'
+  return ''
+}
+
+function writeAtomic(filename, value) {
+  const temp = `${filename}.${crypto.randomUUID()}.tmp`
+  try {
+    fs.writeFileSync(temp, value, { encoding: 'utf8', mode: 0o600, flag: 'wx' })
+    fs.renameSync(temp, filename)
+  } finally {
+    fs.rmSync(temp, { force: true })
+  }
+}
+
+export function loadSiteEnv() {
+  const file = path.join(__dirname, '../.env')
+  if (fs.existsSync(file)) process.loadEnvFile?.(file)
+}
 
 export function createVaultService(options = {}) {
   const dataDir = options.dataDir || DEFAULT_DATA_DIR
@@ -23,7 +48,34 @@ export function createVaultService(options = {}) {
   const auditLogPath = path.join(dataDir, 'audit.jsonl')
 
   const sessions = new Map()
-  const loginAttempts = new Map()
+  const getClientIp = clientIpResolver(process.env.DELTA_TRUSTED_PROXIES)
+  const loginAttempts = requestLimit(MAX_FAILED_ATTEMPTS, LOCKOUT_MS, true)
+
+  // Keep the existing vault and static server usable without initializing a visitor database.
+  let messageService
+  function messages() {
+    return messageService ??= import('./messages/service.mts')
+      .then(({ createMessageService }) => createMessageService({
+        dataDir, encryptPayload, decryptPayload, parseCookies, sendJson, readJsonBody, appendAudit,
+      }, options.messageEnv))
+      .catch(error => {
+        messageService = undefined
+        appendAudit('MESSAGE_INIT_ERROR', 'local')
+        throw error
+      })
+  }
+
+  async function routeMessages(handler, req, res, url, ip) {
+    try {
+      const service = await messages()
+      await service[handler](req, res, url, ip)
+    } catch {
+      appendAudit('MESSAGE_SERVICE_ERROR', ip, handler)
+      if (!res.headersSent) sendJson(res, 503, { error: '留言服务暂不可用' })
+      else if (!res.writableEnded) res.end()
+    }
+    return true
+  }
 
   function getMasterKey() {
     if (process.env.DELTA_VAULT_SECRET) {
@@ -37,8 +89,6 @@ export function createVaultService(options = {}) {
     return freshKey
   }
 
-  const masterKey = getMasterKey()
-
   function derivePasswordHash(passphrase, saltHex, iterations = PBKDF2_ITERATIONS) {
     return crypto.pbkdf2Sync(
       passphrase,
@@ -49,13 +99,9 @@ export function createVaultService(options = {}) {
     )
   }
 
-  function ensureAuthRecord() {
-    if (fs.existsSync(authPath)) {
-      return JSON.parse(fs.readFileSync(authPath, 'utf8'))
-    }
+  function writeAuthRecord(passphrase) {
     const saltHex = crypto.randomBytes(32).toString('hex')
-    const initialPassphrase = options.initialPassphrase || process.env.DELTA_ADMIN_KEY || 'DELTA-KLEIN-2026!'
-    const hashHex = derivePasswordHash(initialPassphrase, saltHex).toString('hex')
+    const hashHex = derivePasswordHash(passphrase, saltHex).toString('hex')
     const record = {
       algorithm: 'PBKDF2-HMAC-SHA512',
       iterations: PBKDF2_ITERATIONS,
@@ -63,11 +109,23 @@ export function createVaultService(options = {}) {
       hashHex,
       updatedAt: new Date().toISOString(),
     }
-    fs.writeFileSync(authPath, JSON.stringify(record, null, 2), { encoding: 'utf8', mode: 0o600 })
+    writeAtomic(authPath, JSON.stringify(record, null, 2))
     return record
   }
 
-  ensureAuthRecord()
+  function readAuthRecord() {
+    return JSON.parse(fs.readFileSync(authPath, 'utf8'))
+  }
+
+  if (fs.existsSync(authPath)) {
+    readAuthRecord()
+  } else {
+    const initial = options.initialPassphrase || process.env.DELTA_ADMIN_KEY
+    const error = passphraseError(initial)
+    if (error) throw new Error(`首次启动必须设置 DELTA_ADMIN_KEY。${error}。`)
+    writeAuthRecord(initial)
+  }
+  const masterKey = getMasterKey()
 
   function appendAudit(event, ip, detail = '') {
     const entry = {
@@ -137,20 +195,22 @@ export function createVaultService(options = {}) {
     if (typeof value === 'string') {
       const cleaned = sanitizeString(value)
       if (keyName === 'href') {
-        const trimmed = cleaned.trim()
+        const trimmed = cleaned.trim().replace(/[\t\r\n]/g, '').replace(/\\/g, '/')
         if (
           trimmed &&
           !/^https?:\/\//i.test(trimmed) &&
           !/^mailto:/i.test(trimmed) &&
-          !trimmed.startsWith('/')
+          !/^\/(?!\/)/.test(trimmed)
         ) {
           return 'https://' + trimmed.replace(/^\/+/, '')
         }
+        return trimmed
       }
       return cleaned
     }
     if (Array.isArray(value)) {
-      return value.slice(0, 100).map((item) => sanitizeDeep(item))
+      if (value.length > 100) throw new Error(`${keyName || '列表'} 超过 100 条，未保存`)
+      return value.map((item) => sanitizeDeep(item))
     }
     if (value && typeof value === 'object') {
       const out = {}
@@ -183,24 +243,11 @@ export function createVaultService(options = {}) {
   }
 
   function writeStoredContent(contentObj) {
-    if (contentObj.projects?.length > 100) {
-      throw new Error('项目数量超过 100 条，未保存。请减少项目数量后重试。')
-    }
     const sanitized = sanitizeDeep(contentObj)
-    const projectIds = new Set()
-    for (const project of sanitized.projects ?? []) {
-      const id = project?.id
-      if (typeof id !== 'string' || !id || id !== id.trim() || /[\\/?#%]|^\.\.?$/.test(id)) {
-        throw new Error('请填写有效的项目编号，避免首尾空格或网址分隔符')
-      }
-      if (projectIds.has(id)) throw new Error('项目编号重复，请修改后再保存：' + id)
-      projectIds.add(id)
-    }
+    validateSiteContent(sanitized)
     sanitized.updatedAt = new Date().toISOString()
     const encrypted = encryptPayload(sanitized)
-    const tmpPath = `${contentEncPath}.tmp`
-    fs.writeFileSync(tmpPath, encrypted, { encoding: 'utf8', mode: 0o600 })
-    fs.renameSync(tmpPath, contentEncPath)
+    writeAtomic(contentEncPath, encrypted)
     return sanitized
   }
 
@@ -211,38 +258,12 @@ export function createVaultService(options = {}) {
   }
 
   function verifyPassphrase(passphrase) {
-    if (typeof passphrase !== 'string' || !passphrase) return false
-    const record = ensureAuthRecord()
+    if (typeof passphrase !== 'string' || !passphrase || Buffer.byteLength(passphrase) > MAX_PASSPHRASE_BYTES) return false
+    const record = readAuthRecord()
     const actual = derivePasswordHash(passphrase, record.saltHex, record.iterations)
     const expected = Buffer.from(record.hashHex, 'hex')
     if (actual.length !== expected.length) return false
     return crypto.timingSafeEqual(actual, expected)
-  }
-
-  function checkRateLimit(ip) {
-    const now = Date.now()
-    const state = loginAttempts.get(ip)
-    if (!state) return { blocked: false, remainingMs: 0 }
-    if (state.lockedUntil && state.lockedUntil > now) {
-      return { blocked: true, remainingMs: state.lockedUntil - now }
-    }
-    if (state.lockedUntil && state.lockedUntil <= now) {
-      loginAttempts.delete(ip)
-    }
-    return { blocked: false, remainingMs: 0 }
-  }
-
-  function recordFailedAttempt(ip) {
-    const now = Date.now()
-    const prev = loginAttempts.get(ip) || { count: 0, lockedUntil: 0 }
-    const count = prev.count + 1
-    const lockedUntil = count >= MAX_FAILED_ATTEMPTS ? now + LOCKOUT_MS : 0
-    loginAttempts.set(ip, { count, lockedUntil })
-    return { count, lockedUntil }
-  }
-
-  function clearFailedAttempts(ip) {
-    loginAttempts.delete(ip)
   }
 
   function createSession(ip) {
@@ -283,19 +304,9 @@ export function createVaultService(options = {}) {
     if (!verifyPassphrase(currentPassphrase)) {
       return { ok: false, error: '当前管理员主口令校验失败' }
     }
-    if (typeof newPassphrase !== 'string' || newPassphrase.trim().length < 10) {
-      return { ok: false, error: '新主口令长度至少需要 10 位字符' }
-    }
-    const saltHex = crypto.randomBytes(32).toString('hex')
-    const hashHex = derivePasswordHash(newPassphrase, saltHex).toString('hex')
-    const record = {
-      algorithm: 'PBKDF2-HMAC-SHA512',
-      iterations: PBKDF2_ITERATIONS,
-      saltHex,
-      hashHex,
-      updatedAt: new Date().toISOString(),
-    }
-    fs.writeFileSync(authPath, JSON.stringify(record, null, 2), { encoding: 'utf8', mode: 0o600 })
+    const error = passphraseError(newPassphrase)
+    if (error) return { ok: false, error }
+    writeAuthRecord(newPassphrase)
     for (const sid of sessions.keys()) {
       if (sid !== keepSid) sessions.delete(sid)
     }
@@ -341,18 +352,20 @@ export function createVaultService(options = {}) {
     })
   }
 
-  function getClientIp(req) {
-    const xff = req.headers['x-forwarded-for']
-    if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim()
-    return req.socket?.remoteAddress || '127.0.0.1'
-  }
-
   async function handleApiRequest(req, res) {
     const urlObj = new URL(req.url || '/', 'http://localhost')
     const pathname = urlObj.pathname
     if (!pathname.startsWith('/api/')) return false
 
     const ip = getClientIp(req)
+
+    if (pathname.startsWith('/api/messages/')) {
+      sendJson(res, 404, { error: 'ENDPOINT_NOT_FOUND' })
+      return true
+    }
+    if (pathname.startsWith('/api/qq/') || pathname === '/api/messages') {
+      return routeMessages('handleVisitor', req, res, urlObj, ip)
+    }
 
     // Decoy honeypot on /api/admin*
     if (pathname === '/api/admin' || pathname.startsWith('/api/admin/')) {
@@ -393,22 +406,21 @@ export function createVaultService(options = {}) {
 
     // Login endpoint
     if (pathname === '/api/vault/login' && req.method === 'POST') {
-      const limit = checkRateLimit(ip)
-      if (limit.blocked) {
-        appendAudit('LOGIN_LOCKED_REJECT', ip, `Locked for ${Math.ceil(limit.remainingMs / 1000)}s`)
-        sendJson(res, 429, {
-          error: `连续验证失败已触发安全锁定，请 ${Math.ceil(limit.remainingMs / 60000)} 分钟后再试`,
-        })
-        return true
-      }
-
       try {
         const body = await readJsonBody(req)
-        const ok = verifyPassphrase(body.passphrase || '')
+        const retry = loginAttempts.retryAfter(ip)
+        if (retry) {
+          appendAudit('LOGIN_LOCKED_REJECT', ip, `Locked for ${retry}s`)
+          sendJson(res, 429, {
+            error: `连续验证失败已触发安全锁定，请 ${Math.ceil(retry / 60)} 分钟后再试`,
+          }, { 'Retry-After': String(retry) })
+          return true
+        }
+        const ok = verifyPassphrase(body?.passphrase)
         if (!ok) {
-          const fail = recordFailedAttempt(ip)
-          appendAudit('LOGIN_FAILED', ip, `Attempt ${fail.count}/${MAX_FAILED_ATTEMPTS}`)
-          const left = Math.max(0, MAX_FAILED_ATTEMPTS - fail.count)
+          const count = loginAttempts.record(ip)
+          appendAudit('LOGIN_FAILED', ip, `Attempt ${count}/${MAX_FAILED_ATTEMPTS}`)
+          const left = MAX_FAILED_ATTEMPTS - count
           sendJson(res, 401, {
             error:
               left > 0
@@ -418,7 +430,7 @@ export function createVaultService(options = {}) {
           return true
         }
 
-        clearFailedAttempts(ip)
+        loginAttempts.reset(ip)
         const session = createSession(ip)
         appendAudit('LOGIN_SUCCESS', ip, 'Admin session established')
         const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : ''
@@ -457,6 +469,10 @@ export function createVaultService(options = {}) {
       }
     }
 
+    if (pathname === '/api/vault/messages' || pathname.startsWith('/api/vault/messages/')) {
+      return routeMessages('handleOwner', req, res, urlObj, ip)
+    }
+
     if (pathname === '/api/vault/logout' && req.method === 'POST') {
       sessions.delete(session.sid)
       appendAudit('LOGOUT', ip, 'Admin session terminated')
@@ -488,11 +504,7 @@ export function createVaultService(options = {}) {
     if (pathname === '/api/vault/content' && req.method === 'PUT') {
       try {
         const body = await readJsonBody(req)
-        if (!body?.content?.meta || !Array.isArray(body.content.projects)) {
-          sendJson(res, 400, { error: '数据结构校验未通过' })
-          return true
-        }
-        const saved = writeStoredContent(body.content)
+        const saved = writeStoredContent(body?.content)
         appendAudit('CONTENT_UPDATED', ip, body.summary || 'Updated site content in AES-256-GCM vault')
         sendJson(res, 200, {
           ok: true,
@@ -542,6 +554,12 @@ export function createVaultService(options = {}) {
 
   return {
     handleApiRequest,
+    startMessageScheduler: async () => (await messages()).startScheduler(),
+    sendMessageDigest: async () => (await messages()).sendDigest(),
+    close: async () => {
+      const service = await messageService?.catch(() => undefined)
+      await service?.close()
+    },
     verifyPassphrase,
     encryptPayload,
     decryptPayload,

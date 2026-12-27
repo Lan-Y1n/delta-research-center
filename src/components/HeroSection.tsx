@@ -72,7 +72,7 @@ export function HeroSection({
             <span>{data.meta.heroSubtitleEn}</span>
           </div>
 
-          {/* Dominant H1: Line 1 Heavy BDOGrotesk + Line 2 Light Editorial Serif */}
+          {/* 首行使用展示字体，次行使用衬线字体。 */}
           <div className="mt-5">
             <SplitHeading
               as="h1"

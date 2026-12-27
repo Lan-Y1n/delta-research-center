@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSiteData } from '@/context/SiteDataContext'
 import { ArrowUpRightIcon, LockIcon } from './Icons'
+import { visibleFrames } from './visibleFrames'
 
 /**
  * 首屏右侧：3D 弧形负责人通行证轮播（聚光景深强化版）
@@ -40,7 +41,6 @@ export function DirectorDeck3D({
     startY: 0,
     moved: false,
     suppressClickUntil: 0,
-    lastTime: 0,
     samples: [] as { x: number; t: number }[],
   })
 
@@ -56,12 +56,10 @@ export function DirectorDeck3D({
     const stage = stageRef.current
     if (!stage) return
 
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const count = leaders.length
     if (!count) return
 
-    let rafId = 0
-    let running = true
     let stageW = stage.clientWidth || 580
 
     const ro = new ResizeObserver(() => {
@@ -78,19 +76,12 @@ export function DirectorDeck3D({
     const mix = (a: number, b: number, t: number) => a + (b - a) * t
     const RAD = Math.PI / 180
 
-    const paint = (now: number) => {
-      if (!running) return
+    const paint = (elapsed: number, resumed: boolean) => {
+      const reducedMotion = motion.matches
       const st = deckState.current
-      const elapsed = st.lastTime ? Math.min(40, now - st.lastTime) : 16
-      st.lastTime = now
+      if (resumed) st.idleRate = 0
 
       const rect = stage.getBoundingClientRect()
-      const visible = rect.bottom > 0 && rect.top < window.innerHeight
-      if (!visible) {
-        st.idleRate = 0
-        rafId = requestAnimationFrame(paint)
-        return
-      }
       const scrollRatio = clamp01(-rect.top / Math.max(1, window.innerHeight * 0.75))
       const fold = reducedMotion ? 0 : smooth(0.06, 0.78, scrollRatio)
       const parallel = smooth(0.02, 0.65, fold)
@@ -175,15 +166,11 @@ export function DirectorDeck3D({
         cardEl.style.pointerEvents = depth < 0.25 ? 'none' : 'auto'
         cardEl.classList.toggle('is-front', isFront)
       })
-
-      rafId = requestAnimationFrame(paint)
     }
 
-    rafId = requestAnimationFrame(paint)
-
+    const stop = visibleFrames(stage, paint)
     return () => {
-      running = false
-      cancelAnimationFrame(rafId)
+      stop()
       ro.disconnect()
     }
   }, [leaders.length])

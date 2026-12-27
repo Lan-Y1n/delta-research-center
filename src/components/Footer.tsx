@@ -120,7 +120,7 @@ export function Footer() {
           <div>© 2026 {data.meta.brandEn}</div>
         </div>
 
-        {/* Monumental ArchivoExpanded Architectural Wordmark */}
+        {/* Monumental Unbounded Architectural Wordmark */}
         <div
           aria-hidden="true"
           className="pointer-events-none mt-10 select-none text-center font-expanded text-[clamp(36px,11.5vw,168px)] font-extrabold leading-[1.08] tracking-[-0.04em] text-white/[0.032]"

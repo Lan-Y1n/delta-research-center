@@ -10,9 +10,9 @@ for %%A in (%*) do (
   if /I "%%~A"=="--build" set "FORCE_BUILD=1"
 )
 
-where node >nul 2>nul
+node -e "const [m,n]=process.versions.node.split('.').map(Number);process.exit(m>22 || (m===22 && n>=18) ? 0 : 1)" >nul 2>nul
 if errorlevel 1 (
-  echo [ERROR] Node.js not found. Please install Node.js 18+ first: https://nodejs.org/
+  echo [ERROR] Please install Node.js 22.18+ or 24 LTS from https://nodejs.org/
   pause
   exit /b 1
 )

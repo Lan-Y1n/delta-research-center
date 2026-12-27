@@ -1,94 +1,38 @@
-import http from 'node:http'
-import fs from 'node:fs'
-import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createVaultService } from './vaultCore.mjs'
+import { createVaultService, loadSiteEnv } from './vaultCore.mjs'
+import { createSiteServer } from './siteServer.mjs'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const distDir = path.resolve(__dirname, '../dist')
+loadSiteEnv()
+const distDir = fileURLToPath(new URL('../dist/', import.meta.url))
 const port = Number(process.env.PORT || 4173)
 const host = process.env.DELTA_HOST || '127.0.0.1'
 const vault = createVaultService()
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-  '.ttf': 'font/ttf',
-  '.woff2': 'font/woff2',
-}
-
-const server = http.createServer((req, res) => {
-  serve(req, res).catch(() => {
-    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
-    res.end('Internal server error')
-  })
-})
-
-async function serve(req, res) {
-  let pathname
-  try {
-    pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname)
-  } catch {
-    res.writeHead(400)
-    res.end('Bad request')
-    return
-  }
-  if (await vault.handleApiRequest(req, res)) return
-
-  // Security rule: /admin returns real HTTP 404 (never redirects to /delta-vault)
-  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-    res.writeHead(404, {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'X-Robots-Tag': 'noindex, nofollow',
-      'X-Content-Type-Options': 'nosniff',
-    })
-    res.end('404 // SECTOR UNMAPPED')
-    return
-  }
-
-  const safeRel = path.normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, '')
-  let filePath = path.join(distDir, safeRel)
-  if (!filePath.startsWith(distDir)) {
-    res.writeHead(403)
-    res.end('Forbidden')
-    return
-  }
-
-  if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-    const ext = path.extname(filePath).toLowerCase()
-    res.writeHead(200, {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-    })
-    fs.createReadStream(filePath).pipe(res)
-    return
-  }
-
-  const indexHtml = path.join(distDir, 'index.html')
-  if (fs.existsSync(indexHtml)) {
-    const isVaultRoute = pathname.startsWith('/delta-vault')
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-      ...(isVaultRoute ? { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } : {}),
-    })
-    fs.createReadStream(indexHtml).pipe(res)
-    return
-  }
-
-  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
-  res.end('Build not found. Run `pnpm build` first.')
-}
+const server = createSiteServer(distDir, vault)
 
 server.listen(port, host, () => {
-  console.log(`[DELTA-INSTITUTE] Server online at http://${host}:${port}`)
+  console.log(`[DELTA-INSTITUTE] Server online at http://${host}:${server.address().port}`)
+  if (process.env.SMTP_HOST || process.env.SITE_OWNER_EMAIL) {
+    vault.startMessageScheduler().catch(() => {
+      console.error('[留言] 未启动邮件汇总，请检查 Node 版本、SMTP 配置和 MESSAGE_DIGEST_TIME。')
+    })
+  }
 })
+
+let closing = false
+function shutdown() {
+  if (closing) return
+  closing = true
+  const timeout = setTimeout(() => server.closeAllConnections(), 5000)
+  timeout.unref()
+  server.close(async () => {
+    clearTimeout(timeout)
+    try {
+      await vault.close()
+    } catch {
+      console.error('[留言] 关闭服务时出现错误。')
+      process.exitCode = 1
+    }
+  })
+}
+process.once('SIGINT', shutdown)
+process.once('SIGTERM', shutdown)
